@@ -10,6 +10,14 @@ import { addDays, daysBetween, round2, clone } from '../../core/util.js';
 const wait = (ms) => (ms ? new Promise((r) => setTimeout(r, ms)) : null);
 const code = (prefix, seed) => prefix + '-' + sha256Hex(seed).slice(0, 4).toUpperCase();
 
+/** Catalog products a message mentions that are not already in the usual basket. */
+export function extrasIn(message, usualItems) {
+  const t = ' ' + String(message).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  return Object.entries(CATALOG)
+    .filter(([sku, p]) => !usualItems.some((it) => it.sku === sku) && p.words.some((w) => t.includes(w.toLowerCase())))
+    .map(([sku]) => sku);
+}
+
 export function makePetshop({ latencyMs = 0, orders, today = TODAY } = {}) {
   const db = { orders: orders ? clone(orders) : buildOrders(), outbox: [], coupons: [], shipments: [], labels: [], charges: [], refunds: [] };
   const ctx = { db, today, latencyMs };
@@ -109,24 +117,32 @@ export function makePetshop({ latencyMs = 0, orders, today = TODAY } = {}) {
       simulate: ({ to }) => ({ sent: true, to }),
     },
     get_usual_basket: {
-      kind: 'read', agent: true, label: 'Usual basket',
-      args: { customer_id: 'string' },
-      async run({ customer_id }) {
+      kind: 'read', agent: true, label: 'Open usual basket',
+      describe: 'The customer’s usual monthly basket, plus anything extra the message asks for this time (one of each, marked extra).',
+      args: { customer_id: 'string', message: 'string' },
+      async run({ customer_id, message = '' }) {
         await slow();
         const u = USUAL[customer_id];
         if (!u) return { found: false };
         const c = CUSTOMERS[customer_id];
-        return { found: true, first_name: c.first_name, pet: c.pet, items: clone(u.items), summary: u.summary, last_total: u.last_total };
+        const extras = extrasIn(message, u.items);
+        const items = [...clone(u.items), ...extras.map((sku) => ({ sku, qty: 1, extra: true }))];
+        const summary = [u.summary, ...extras.map((sku) => CATALOG[sku].name.toLowerCase())].join(' + ');
+        return { found: true, first_name: c.first_name, pet: c.pet, items, extras: extras.map((sku) => CATALOG[sku].name), summary, last_total: u.last_total };
       },
     },
     quote_basket: {
       kind: 'read', agent: true, label: 'Price basket today',
+      describe: 'Prices the basket at today’s prices. price_changed is true when the usual part costs more or less than last month (extras the customer asked for do not count).',
       args: { items: 'array', last_total: 'number' },
       async run({ items, last_total }) {
         await slow();
-        const total = round2(items.reduce((s, it) => s + CATALOG[it.sku].price * it.qty, 0));
-        const changed = total !== last_total;
-        return { total, changed, change: changed ? round2(total - last_total) : 0 };
+        const sum = (xs) => round2(xs.reduce((s, it) => s + CATALOG[it.sku].price * it.qty, 0));
+        const usual = sum(items.filter((it) => !it.extra));
+        const extras = sum(items.filter((it) => it.extra));
+        const total = round2(usual + extras);
+        const priceChanged = usual !== last_total;
+        return { total, usual_total: usual, extras_total: extras, price_changed: priceChanged, change: priceChanged ? round2(usual - last_total) : 0 };
       },
     },
     charge_card: {

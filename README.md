@@ -2,7 +2,7 @@
 
 **Your repeat tasks, handled.** Teach it once. Then walk away.
 
-**▶ Try it live:** [jenniferevangelista-de.github.io/fetch-desk](https://jenniferevangelista-de.github.io/fetch-desk/). No install, no login, no API key: the repeat work needs no model, so the demo really runs in your browser, on labelled sample data. **▶ Demo video:** [youtu.be/8HoiPm1Qdxc](https://youtu.be/8HoiPm1Qdxc) (2:40) · Track: **Open Track**
+**▶ Try it live:** [jenniferevangelista-de.github.io/fetch-desk](https://jenniferevangelista-de.github.io/fetch-desk/). No install, no login, no API key: the repeat work needs no model, so the demo really runs in your browser, on labelled sample data, in English or Portuguese, with a step-by-step guide. **▶ Demo video:** [youtu.be/8HoiPm1Qdxc](https://youtu.be/8HoiPm1Qdxc) (2:40) · Track: **Open Track**
 
 > Inspired by the idea behind Muscle Memory (Builder Agent-Native Hackathon winner). Different code, different business, plus a kill switch, a hash-chained audit trail and an offline no-AI mode.
 
@@ -92,7 +92,10 @@ cli.mjs          unattended shift, stop/resume, verify/replay, trap-pack
 mcp/server.mjs   recipes as MCP tools (stdio, no dependencies)
 bench/, traces/  measurements and hash-chained traces from GitHub Actions
 tests/           engine, scenarios, safety, Trap Pack results, parity with the Python Clerk
+video/           the demo video, recorded and built in GitHub Actions (video/make_video.py)
 ```
+
+Video music: “Funkorama” by Kevin MacLeod (incompetech.com), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0).
 
 MIT licence.
 

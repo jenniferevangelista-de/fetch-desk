@@ -1,137 +1,85 @@
 {
- "voice": "en-US-AvaMultilingualNeural",
- "rate": "+6%",
+ "voice": "en-US-AvaNeural",
+ "rate": "+2%",
  "scenes": [
   {
-   "id": "open",
-   "min": 9,
-   "text": "This is Fetch, running live. Batatinha's usual basket just went out by itself: zero tokens, in under a millisecond."
+   "id": "intro",
+   "text": "Tired of repetitive tasks? You handed them to AI, and it burned a mountain of tokens, every single time? Your problems are over. Meet Fetch."
   },
   {
-   "id": "problem",
-   "min": 12,
-   "banner": "Everyone repeats the same tasks. AI agents pay for every repeat.",
-   "text": "I'm Jennifer Evangelista. A small pet shop owner answers the same messages all day. A volunteer hackathon judge runs the same checks on every repo. An AI agent could do it, but it pays thousands of tokens, every single time."
+   "id": "hello",
+   "title": "Meet Fetch",
+   "stat": ["0 tokens", "per repeat, because a repeat is plain code"],
+   "min": 7,
+   "text": "Hi, I'm Jennifer Evangelista. Fetch learns a task from one example, then repeats it as plain code, with zero tokens. Here it is, live."
+  },
+  {
+   "id": "story",
+   "title": "Batatinha's usual basket",
+   "stat": ["90%", "the same order, every month"],
+   "min": 10,
+   "text": "Meet Ana. Every month she orders the same basket for her cat, Batatinha. It's ninety percent the same; sometimes she adds a toy. And the pet shop owner does it all by hand, every single month."
   },
   {
    "id": "teach",
-   "min": 10,
-   "text": "So you show Fetch once. The owner fixes one late order with her usual buttons, and every click is saved as a typed action."
+   "title": "Step 1: show it once",
+   "stat": ["1 example", "is all Fetch needs"],
+   "min": 9,
+   "text": "Step one. The owner handles Ana's order once, with the buttons she already uses. Fetch writes down every click: which tool, which values, what came back."
   },
   {
-   "id": "compile",
-   "min": 11,
-   "text": "Code turns it into a recipe and traces where every value comes from. What code can't prove becomes a question, answered once."
+   "id": "recipe",
+   "title": "Step 2: the recipe",
+   "stat": ["0 tokens", "code, not AI, builds the recipe"],
+   "min": 9,
+   "text": "Step two. Code, not AI, turns those clicks into a recipe in under a millisecond, and shows where every value comes from. Where it isn't sure, it asks once."
   },
   {
    "id": "backtest",
-   "min": 8,
-   "text": "Before it goes live, it replays old orders. Eight of ten match, and each difference comes with its reason."
+   "title": "Step 3: test on the past",
+   "stat": ["5 of 6", "past orders came out identical"],
+   "min": 11,
+   "text": "Step three. Before going live, Fetch replays Batatinha's last six months. Five match exactly, extra toys included. The sixth was a birthday discount the owner gave by hand, and Fetch shows why."
   },
   {
    "id": "live",
+   "title": "Step 4: it runs alone",
+   "stat": ["{recipe_big}", "per repeat case, 0 tokens"],
    "min": 13,
-   "text": "Then it runs alone, with nobody at the keyboard. Late orders, wrong items, Batatinha's usual: done by recipe. A replacement over fifty dollars waits for the owner. One click.",
-   "tags": [
-    {
-     "at": 1.0,
-     "dur": 5,
-     "n": 1,
-     "text": "Live panel: every step, decision and cost so far"
-    }
-   ]
+   "text": "Step four. It runs alone. Ana's basket, plus this month's squeaky duck: done by the recipe, from that one example. A fifty-nine dollar replacement waits for the owner. One click."
   },
   {
-   "id": "held",
-   "min": 8,
-   "text": "A message that tries to give the AI orders is held for a person. Nothing in it is followed.",
-   "tags": [
-    {
-     "at": 0.5,
-     "dur": 5,
-     "n": 2,
-     "text": "Guardrails in code: untrusted text is data"
-    }
-   ]
+   "id": "why",
+   "title": "Why 0 tokens?",
+   "stat": ["0 tokens", "per case with Fetch; an AI agent used {agent_tok_big}"],
+   "text": "Why zero tokens? That's our big difference. An AI agent reads every message and reasons through every step, again and again: {agent_tok_words} tokens and {agent_s_words} seconds per case. Fetch already learned the steps, so a repeat is just code. Zero tokens. Zero dollars."
   },
   {
-   "id": "agent",
-   "min": 15,
-   "text": "And the angry customer nobody taught? The agent answers calmly. It can't promise money. It prepares three options, priced by code, and the owner picks one. The decision stays with her."
+   "id": "new",
+   "title": "Something new? It asks",
+   "stat": ["1 of 8", "messages today needed AI"],
+   "min": 12,
+   "text": "And when something is new? A message that tries to give the AI orders is held for a person. A customer nobody taught gets the AI agent, with options priced by code. The owner decides."
   },
   {
    "id": "judge",
-   "min": 16,
-   "text": "Same Fetch. Same safety. From pet food to pull requests. A judge pre-checks one repo once, with the checks from my Judge's Clerk. Now every submission gets a card, even the one hiding a note that asks AI judges for ten out of ten. Fetch checks facts. Judges score."
+   "title": "Technical work too",
+   "stat": ["0 tokens", "per fact card, never a score"],
+   "min": 19,
+   "text": "You think it's only for simple, everyday tasks? No! It handles technical work too. Yes, judge, even yours. A judge pre-checks one repo once. Now every submission gets a card with evidence, even the one hiding a note that begs AI judges for ten out of ten. Fetch checks facts. Judges score."
   },
   {
-   "id": "stop",
-   "min": 10,
-   "text": "Stop all halts everything, mid-call: from a button, Control C, or another terminal. Nothing restarts until a person says so.",
-   "tags": [
-    {
-     "at": 1.0,
-     "dur": 5,
-     "n": 3,
-     "text": "Kill switch: stops mid-call, survives a restart"
-    }
-   ]
-  },
-  {
-   "id": "audit",
-   "min": 7,
-   "text": "Every step lands in a hash-chained audit trail, with replay.",
-   "tags": [
-    {
-     "at": 0.3,
-     "dur": 5,
-     "n": 4,
-     "text": "Audit trail: hash-chained, with replay"
-    }
-   ]
-  },
-  {
-   "id": "numbers",
-   "min": 20,
-   "text": "The numbers, all measured. A repeat case by recipe: zero tokens and {recipe_words}. The same case by an AI agent: {agent_words}. Twenty five of thirty old cases matched before going live. Stop all lands in {kill_words}. And it costs nothing to run.",
-   "cards": [
-    {
-     "sent": 2,
-     "big": "0 tokens",
-     "label": "per repeat case by recipe, in {recipe_big}",
-     "src": "bench/recipe_results.json, GitHub Actions"
-    },
-    {
-     "sent": 4,
-     "big": "{agent_tok_big}",
-     "label": "tokens for an AI agent on the same case, and {agent_big}",
-     "src": "bench/agent_results.json, real {agent_model} runs"
-    },
-    {
-     "sent": 5,
-     "big": "25/30",
-     "label": "old cases matched; the other 5 come with reasons",
-     "src": "backtest, bench/recipe_results.json"
-    },
-    {
-     "sent": 6,
-     "big": "{kill_big}",
-     "label": "from Stop all in another terminal to halted, mid-call",
-     "src": "bench/kill_results.json, GitHub Actions"
-    },
-    {
-     "sent": 7,
-     "big": "US$ 0",
-     "label": "to run: no model for repeats, no server, works offline",
-     "src": "index.html runs in your browser"
-    }
-   ]
+   "id": "safety",
+   "title": "Always in your control",
+   "stat": ["{kill_big}", "from Stop all to halted, mid-call"],
+   "min": 11,
+   "text": "Same Fetch. Same safety. Stop all halts everything mid-call, in {kill_words}. And every step goes into an audit trail that catches any edit."
   },
   {
    "id": "close",
-   "min": 9,
-   "text": "Fetch. Your repeat tasks, handled. Less repeating. More living.",
-   "cta": true
+   "title": "Try it live",
+   "stat": ["{bt_big}", "old cases matched before going live"],
+   "text": "Zero tokens per repeat. {bt_words} old cases matched before going live. And it runs free, right in your browser. Fetch. Your repeat tasks, handled. Less repeating. More living."
   }
  ]
 }

@@ -1,270 +1,610 @@
-"""Record the Fetch demo video: the real app in a real browser, narrated.
+"""Make the Fetch demo video. Runs in GitHub Actions (.github/workflows/video.yml), never on a laptop.
 
-Runs in GitHub Actions (.github/workflows/video.yml), never on a laptop:
-  1. Ava narration per scene (edge-tts), placed on a fixed timeline, 48 kHz.
-     Numbers in the script come from bench/*.json (measured, not typed in).
-  2. Headed Chromium on a virtual display opens the live demo and clicks
-     through it on the timeline; ffmpeg captures the screen in real time.
-  3. ffmpeg muxes picture and narration. Narration only: no music, no effects.
+Same pattern as the Night Guard tour: the real app, recorded in a real browser, sits in a frame; the
+chapter title, a measured number and the Fetch pup (who narrates) sit beside it; subtitles sit under it.
+Funkorama plays under the voice and ducks while she talks. Effects are tonal only (no hiss). 48 kHz.
+
+  1. Ava narration per scene (edge-tts). Every number comes from bench/*.json, never typed in.
+  2. The pup and the ball, drawn by the browser from the site's own SVG.
+  3. Headed Chromium on a virtual display plays the demo on the timeline; ffmpeg records the screen.
+  4. Each final frame: the recording in its frame, plus title, number, pup and subtitles (Pillow).
+     It opens on a title card (nothing starts cut) and ends on a closing card.
+  5. Mix: voice, ducked music, tonal effects; loudness normalised.
 
 Usage: python video/make_video.py <out-dir>
 """
 from __future__ import annotations
 
 import asyncio
+import io
 import json
+import math
 import os
 import re
-import struct
 import subprocess
 import sys
 import time
+import wave
+from functools import lru_cache
 from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1])
 OUT.mkdir(parents=True, exist_ok=True)
-W, H, FPS = 1280, 720, 25
-MASCOT_FROM = 10.5  # the real app alone for the first 10 seconds
+FONTS = Path(os.environ.get("FETCH_FONTS", "/tmp/fonts"))
+W, H, FPS, SR = 1920, 1080, 25, 48000
+VW, VH = 1280, 800                         # the browser viewport we record
+FX, FY, FW, FH = 36, 32, 1376, 860         # where the recording sits in the frame
+CX = (FX + FW + W) // 2                    # centre of the right column
 URL = "jenniferevangelista-de.github.io/fetch-desk"
+INK, INK2, LIME, WHITE, SOFT = (28, 39, 51), (40, 54, 69), (205, 235, 59), (255, 255, 255), (168, 184, 199)
+CREDIT_IDEA = ("Inspired by the idea behind Muscle Memory (Builder Agent-Native Hackathon winner). Different code, different "
+               "business, plus a kill switch, a hash-chained audit trail and an offline no-AI mode.")
+CREDIT_MUSIC = "Music: “Funkorama” by Kevin MacLeod (incompetech.com), licensed CC BY 4.0"
 
 
 def sh(*cmd, **kw):
-    return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw)
+    return subprocess.run(cmd, check=True, capture_output=True, **kw)
 
 
 def duration(path: Path) -> float:
     return float(sh("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)).stdout)
 
 
-# ---------------------------------------------------------------- 0. measured numbers into the script
+def load(path: Path) -> np.ndarray:
+    raw = sh("ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-").stdout
+    return np.frombuffer(raw, dtype=np.float32).astype(np.float64)
+
+
+# ------------------------------------------------------------------ 0. measured numbers into the script
 rec = json.loads((ROOT / "bench" / "recipe_results.json").read_text(encoding="utf-8"))
 agent = json.loads((ROOT / "bench" / "agent_results.json").read_text(encoding="utf-8"))
 killr = json.loads((ROOT / "bench" / "kill_results.json").read_text(encoding="utf-8"))
-cases = sorted(c["median_ms"] for c in rec["recipe_cases"] if c.get("recipe"))
+cases = sorted(c["median_ms"] for c in rec["recipe_cases"] if "median_ms" in c)
 recipe_ms = cases[len(cases) // 2]
-kill_ms = killr["median_ms"]
-agent_s = agent["median_ms"] / 1000
-agent_tok = int(agent["median_tokens"])
+bt_same = sum(b["same"] for b in rec["backtest"])
+bt_all = sum(b["compared"] for b in rec["backtest"])
 FILL = {
     "recipe_big": f"{recipe_ms:.2f} ms",
-    "recipe_words": f"{recipe_ms:.2f} milliseconds",
-    "agent_tok_big": f"{agent_tok:,}",
-    "agent_big": f"{agent_s:.1f} s",
-    "agent_words": f"{agent_tok:,} tokens and {agent_s:.1f} seconds",
-    "agent_model": agent["model"],
-    "kill_big": f"{kill_ms:.1f} ms",
-    "kill_words": f"{kill_ms:.1f} milliseconds",
+    "agent_tok_big": f"{int(agent['median_tokens']):,}",
+    "agent_tok_words": f"{int(agent['median_tokens']):,}",
+    "agent_s_words": f"{agent['median_ms'] / 1000:.1f}",
+    "kill_big": f"{killr['median_ms']:.1f} ms",
+    "kill_words": f"{killr['median_ms']:.1f} milliseconds",
+    "bt_big": f"{bt_same}/{bt_all}",
+    "bt_words": f"{bt_same} of {bt_all}",
 }
 raw_script = (ROOT / "video" / "script.json").read_text(encoding="utf-8")
 for k, v in FILL.items():
     raw_script = raw_script.replace("{" + k + "}", v)
 SCRIPT = json.loads(raw_script)
-(OUT / "script.filled.json").write_text(json.dumps(SCRIPT, indent=1), encoding="utf-8")
+(OUT / "script.filled.json").write_text(json.dumps(SCRIPT, indent=1, ensure_ascii=False), encoding="utf-8")
+SCENES = SCRIPT["scenes"]
 
 
-# ---------------------------------------------------------------- 1. narration and timeline
-async def tts():
+# ------------------------------------------------------------------ 1. narration, sentence timings, timeline
+async def speak(i: int, sc: dict) -> list:
     import edge_tts
-    for i, sc in enumerate(SCRIPT["scenes"]):
-        await edge_tts.Communicate(sc["text"], SCRIPT["voice"], rate=SCRIPT["rate"]).save(str(OUT / f"seg{i}.mp3"))
+    try:
+        comm = edge_tts.Communicate(sc["text"], SCRIPT["voice"], rate=SCRIPT["rate"], boundary="SentenceBoundary")
+    except TypeError:
+        comm = edge_tts.Communicate(sc["text"], SCRIPT["voice"], rate=SCRIPT["rate"])
+    audio, marks = bytearray(), []
+    async for ch in comm.stream():
+        if ch["type"] == "audio":
+            audio += ch["data"]
+        elif ch["type"] == "SentenceBoundary":
+            marks.append((ch["offset"] / 1e7, (ch["offset"] + ch["duration"]) / 1e7, ch["text"].strip()))
+    (OUT / f"seg{i}.mp3").write_bytes(bytes(audio))
+    return marks
 
 
-asyncio.run(tts())
+async def tts():
+    return [await speak(i, sc) for i, sc in enumerate(SCENES)]
+
+
+MARKS = asyncio.run(tts())
+
+
+def sentences(text: str, marks: list, d: float) -> list:
+    """(start, end, text) per sentence, in seconds from the start of the clip."""
+    if marks:
+        return marks
+    parts = [p.strip() for p in re.split(r"(?<=[.?!])\s+", text) if p.strip()]
+    total, c, out = sum(len(p) for p in parts), 0.0, []
+    for p in parts:
+        k = d * len(p) / total
+        out.append((c, c + k, p))
+        c += k
+    return out
+
+
+GAP, LEAD = 0.55, 0.25
 timeline, t = [], 0.0
-for i, sc in enumerate(SCRIPT["scenes"]):
+for i, sc in enumerate(SCENES):
     d = duration(OUT / f"seg{i}.mp3")
-    length = max(sc["min"], d + 0.9)
-    timeline.append({"id": sc["id"], "start": t, "end": t + length, "narr": d, "text": sc["text"], "file": OUT / f"seg{i}.mp3"})
+    lead = 0.9 if i == 0 else LEAD
+    length = max(sc.get("min", 0), lead + d + GAP)
+    if i == len(SCENES) - 1:
+        length = lead + d + 2.4                       # the closing card holds after the last word
+    sents = [(t + lead + a, t + lead + b, s) for a, b, s in sentences(sc["text"], MARKS[i], d)]
+    timeline.append({"id": sc["id"], "i": i, "start": t, "end": t + length, "voice_at": t + lead, "narr": d, "sents": sents,
+                     "title": sc.get("title"), "stat": sc.get("stat"), "file": OUT / f"seg{i}.mp3"})
     t += length
-TOTAL = t
+TOTAL = round(t, 2)
+S = {s["id"]: s for s in timeline}
 print(f"timeline {TOTAL:.1f}s", [(s["id"], round(s["start"], 1)) for s in timeline])
 assert 120 <= TOTAL <= 178, f"video length out of range (Agentware max 3:00): {TOTAL:.1f}s"
 
-inputs, filters = [], []
-for i, s in enumerate(timeline):
-    inputs += ["-i", str(s["file"])]
-    filters.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=mono,adelay={int((s['start'] + 0.3) * 1000)}[a{i}]")
-filters.append("".join(f"[a{i}]" for i in range(len(timeline))) + f"amix=inputs={len(timeline)}:normalize=0,apad,atrim=0:{TOTAL:.2f}[out]")
-sh("ffmpeg", "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[out]", "-ar", "48000", "-ac", "1", str(OUT / "narration.wav"))
 
-# mouth envelope (RMS per video frame) for the mascot
-raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(OUT / "narration.wav"), "-f", "s16le", "-ac", "1", "-ar", "8000", "-"],
-                     check=True, capture_output=True).stdout
-n = len(raw) // 2
-samples = struct.unpack(f"<{n}h", raw[: n * 2])
-step = 8000 // FPS
-env = [(sum(x * x for x in samples[k:k + step]) / max(1, len(samples[k:k + step]))) ** 0.5 for k in range(0, n, step)]
-peak = max(env) or 1
-env = [round(min(1.0, e / (peak * 0.6)), 2) for e in env]
+def sent_start(scene: str, k: int) -> float:
+    return S[scene]["sents"][k][0]
 
-caps, sent_at = [], {}
+
+INTRO_END = S["hello"]["start"]
+ENDCARD = next(a for a, _, s in S["close"]["sents"] if s.startswith("Fetch"))
+CLOSING = next(a for a, _, s in S["close"]["sents"] if s.startswith("Less repeating"))
+
+# subtitles: one sentence at a time; a long one is split at a comma, a colon or a semicolon near its middle
+CAPS = []
 for s in timeline:
-    parts = [p.strip() for p in re.split(r"(?<=[.:?!])\s+", s["text"]) if p.strip()]
-    total_chars = sum(len(p) for p in parts)
-    c = s["start"] + 0.3
-    for k, p in enumerate(parts):
-        d = s["narr"] * len(p) / total_chars
-        caps.append([round(c, 2), round(c + d, 2), p])
-        sent_at[(s["id"], k)] = (round(c, 2), round(c + d, 2))
-        c += d
+    for a, b, txt in s["sents"]:
+        if len(txt) > 84:
+            cuts = [m.end() for m in re.finditer(r"[,;:] ", txt)]
+            if cuts:
+                cut = min(cuts, key=lambda c: abs(c - len(txt) / 2))
+                mid = a + (b - a) * cut / len(txt)
+                CAPS += [(a, mid, txt[:cut].strip()), (mid, b, txt[cut:].strip())]
+                continue
+        CAPS.append((a, b, txt))
+for k in range(len(CAPS) - 1):                       # no flicker between subtitles of the same scene
+    if CAPS[k + 1][0] - CAPS[k][1] < 0.6:
+        CAPS[k] = (CAPS[k][0], CAPS[k + 1][0], CAPS[k][2])
 
-cards = []
-for sc, s in zip(SCRIPT["scenes"], timeline):
-    if sc.get("banner"):
-        cards.append({"s": s["start"] + 0.2, "e": s["start"] + 8, "kind": "banner", "text": sc["banner"]})
-    for c in sc.get("cards", []):
-        a, _ = sent_at[(sc["id"], c["sent"])]
-        nxt = sent_at.get((sc["id"], c["sent"] + 1))
-        cards.append({"s": a - 0.1, "e": (nxt[0] - 0.1) if nxt else s["end"] - 0.2, "kind": "big", **{k: c[k] for k in ("big", "label", "src")}})
-    if sc.get("vs"):
-        cards.append({"s": s["start"] + 0.2, "e": s["end"] - 0.2, "kind": "vs", **sc["vs"]})
-    for tg in sc.get("tags", []):
-        cards.append({"s": s["start"] + tg["at"], "e": s["start"] + tg["at"] + tg.get("dur", 4), "kind": "tag", "text": tg["text"], "n": tg.get("n")})
-    if sc.get("cta"):
-        cards.append({"s": s["start"] + 2.2, "e": TOTAL + 5, "kind": "cta", "url": URL})
+# ------------------------------------------------------------------ 2. what happens on screen, and when
+F = "window.fetchDemo"
+PRESS = f"await {F}.press()"
+ACTS = {
+    "hello": [(0.4, "document.querySelector('#again').click()")],
+    "story": [(6.4, f"{F}.per.petshop.lesson = 0; {F}.go('teach', {{ scroll: true }})")],
+    "teach": [(0.3, PRESS)],
+    "recipe": [(0.2, PRESS), (5.4, PRESS)],
+    "backtest": [(0.2, PRESS), (1.9, PRESS), (7.2, f"{F}.focusEl('.bt-table tr.different') || {F}.focusEl('.bt-table')")],
+    "live": [(0.2, PRESS), (1.7, f"{F}.go('live'); {F}.runQueue()"), (5.9, f"{F}.focusEl('#f-M5')"),
+             (8.3, f"{F}.focusEl('#f-M4')"), (10.6, f"await {F}.act('M4', 'approve')")],
+    "why": [(0.2, "scrollTo({ top: document.querySelector('#why').getBoundingClientRect().top + scrollY - 84, behavior: 'smooth' })")],
+    "new": [(0.2, f"{F}.go('live'); setTimeout(() => {F}.focusEl('#f-M8'), 200)"), (4.9, f"{F}.focusEl('#f-M7 .agentbox') || {F}.focusEl('#f-M7')"),
+            (9.4, f"await {F}.choose('M7', 'A')")],
+    "judge": [(5.0, f"await {F}.setScen('judge'); {F}.scrollToFlow()"), (8.8, f"{F}.go('live'); {F}.runQueue()"),
+              (12.6, f"{F}.focusEl('#f-S2')"), (15.6, f"{F}.focusEl('#f-S2 .jcard') || {F}.focusEl('#f-S2')")],
+    "safety": [(0.2, f"{F}.go('safety', {{ scroll: true }})"), (0.9, f"{F}.focusEl('.demos')"), (1.6, f"await {F}.stopDemo()"),
+               (6.4, f"{F}.resume(); {F}.verifyNow()"), (8.6, f"{F}.tamperNow()")],
+    "close": [(0.2, f"await {F}.setScen('petshop'); scrollTo({{ top: document.querySelector('.numbers').getBoundingClientRect().top + scrollY - 260, behavior: 'smooth' }})"),
+              (5.2, "scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => document.querySelector('#again').click(), 700)")],
+}
+CLICKS = [S[k]["start"] + at + (0.9 if js.startswith(PRESS) else 0.05) for k, acts in ACTS.items() for at, js in acts
+          if js.startswith(PRESS) or ".click()" in js or ".act(" in js or ".choose(" in js]
 
-# ---------------------------------------------------------------- 2. the app, served as Pages serves it
-procs = [subprocess.Popen([sys.executable, "-m", "http.server", "8811", "--bind", "127.0.0.1", "--directory", str(ROOT)],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
-time.sleep(1.0)
+# ------------------------------------------------------------------ 3. record the app, and draw the pup and the ball
+PUP = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 150" width="{w}" height="{h}">
+<path d="M30 40c-18 8-24 36-14 58 7 3 15-2 18-10 3-15 5-33 6-48z" fill="#a86e3b"/>
+<path d="M130 40c18 8 24 36 14 58-7 3-15-2-18-10-3-15-5-33-6-48z" fill="#a86e3b"/>
+<ellipse cx="80" cy="70" rx="48" ry="46" fill="#e9c48f"/><ellipse cx="80" cy="92" rx="25" ry="18" fill="#f7e6c8"/>
+<ellipse cx="62" cy="64" rx="5" ry="{eye}" fill="#2b2118"/><ellipse cx="98" cy="64" rx="5" ry="{eye}" fill="#2b2118"/>
+<ellipse cx="80" cy="84" rx="7.5" ry="5" fill="#2b2118"/>{mouth}
+<circle cx="132" cy="126" r="17" fill="#cdeb3b"/><path d="M118 119c8 5 20 5 28 0M118 133c8-5 20-5 28 0" stroke="#fff" stroke-width="2.6" fill="none"/></svg>"""
+SMILE = '<path d="M72 99q8 6 16 0" stroke="#7a3b2e" stroke-width="3" fill="none" stroke-linecap="round"/>'
+BALL = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="{w}" height="{w}"><circle cx="16" cy="16" r="14" fill="#CDEB3B"/>
+<path d="M5 11c6 3 16 3 22 0M5 21c6-3 16-3 22 0" stroke="#fff" stroke-width="2.4" fill="none"/></svg>"""
 
-OVERLAY = (ROOT / "video" / "overlay.js").read_text(encoding="utf-8")
+
+def mouth(k: int) -> str:
+    if k == 0:
+        return SMILE
+    return (f'<ellipse cx="80" cy="101" rx="{5 + 2 * k}" ry="{1.6 + 2.3 * k}" fill="#7a3b2e"/>'
+            f'<ellipse cx="80" cy="{102 + 1.6 * k}" rx="{2.6 + k}" ry="{0.8 + 0.9 * k}" fill="#e98585"/>')
+
+
+PREVIEW = os.environ.get("FETCH_PREVIEW") == "1"     # a few still frames on a laptop: no recording, no encode
+console = []
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(headless=False, ignore_default_args=["--enable-automation"],
-                                 args=["--window-position=0,0", f"--window-size={W},{H + 200}", "--no-first-run",
+    browser = pw.chromium.launch(headless=PREVIEW, ignore_default_args=["--enable-automation"], **({"channel": "msedge"} if PREVIEW and os.name == "nt" else {}),
+                                 args=["--window-position=0,0", f"--window-size={VW},{VH + 200}", "--no-first-run",
                                        "--disable-infobars", "--hide-scrollbars"])
-    ctx = browser.new_context(no_viewport=True, color_scheme="light")
-    page = ctx.new_page()
-    page.goto("about:blank")
-    ui = page.evaluate("window.outerHeight - window.innerHeight")
-    cdp = ctx.new_cdp_session(page)
-    wid = cdp.send("Browser.getWindowForTarget")["windowId"]
-    cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"left": 0, "top": 0, "width": W, "height": H + ui}})
-    time.sleep(0.5)
-    # the app is laid out for this window: load it before the clock starts
-    page.goto("http://127.0.0.1:8811/")
-    page.wait_for_selector("#do-teach")
-    grab = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-draw_mouse", "0", "-framerate", str(FPS),
-                             "-video_size", f"{W}x{H}", "-i", os.environ.get("DISPLAY", ":99") + f"+0,{ui}",
-                             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", str(OUT / "raw.mkv")], stdin=subprocess.PIPE)
-    GRAB0 = time.time()
-    time.sleep(1.0)
-    T0 = time.time()
-    page.evaluate(OVERLAY.replace("__CONFIG__", json.dumps({"t0": T0 * 1000, "env": env, "caps": caps, "from": MASCOT_FROM, "fps": FPS, "cards": cards})))
-    S = {s["id"]: s for s in timeline}
+    ctx = browser.new_context(no_viewport=True, color_scheme="light", locale="en-US")
+    art = ctx.new_page()
+    sprites = {}
+    for k in range(4):
+        for blink in (0, 1):
+            art.set_content(f"<body style='margin:0;background:transparent'>{PUP.format(w=352, h=330, eye=0.9 if blink else 5.5, mouth=mouth(k))}</body>")
+            sprites[(k, blink)] = Image.open(io.BytesIO(art.locator("svg").screenshot(omit_background=True))).convert("RGBA")
+    for w in (150, 230):
+        art.set_content(f"<body style='margin:0;background:transparent'>{BALL.format(w=w)}</body>")
+        sprites[("ball", w)] = Image.open(io.BytesIO(art.locator("svg").screenshot(omit_background=True))).convert("RGBA")
+    art.close()
 
-    def at(sec):
-        d = T0 + sec - time.time()
-        if d > 0:
-            time.sleep(d)
+    if not PREVIEW:
+        procs = [subprocess.Popen([sys.executable, "-m", "http.server", "8811", "--bind", "127.0.0.1", "--directory", str(ROOT)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
+        time.sleep(1.0)
+        page = ctx.new_page()
+        page.on("console", lambda m: console.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+        page.on("pageerror", lambda e: console.append(f"pageerror: {e}"))
+        page.goto("about:blank")
+        ui = page.evaluate("window.outerHeight - window.innerHeight")
+        cdp = ctx.new_cdp_session(page)
+        wid = cdp.send("Browser.getWindowForTarget")["windowId"]
+        cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"left": 0, "top": 0, "width": VW, "height": VH + ui}})
+        time.sleep(0.5)
+        page.goto("http://127.0.0.1:8811/?lang=en")
+        page.wait_for_selector("#primary")
+        page.wait_for_timeout(2500)
+        print("viewport", page.evaluate("[innerWidth, innerHeight]"))
+        grab = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-draw_mouse", "0", "-framerate", str(FPS),
+                                 "-video_size", f"{VW}x{VH}", "-i", os.environ.get("DISPLAY", ":99") + f"+0,{ui}",
+                                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", str(OUT / "raw.mkv")], stdin=subprocess.PIPE)
+        GRAB0 = time.time()
+        time.sleep(1.0)
+        T0 = time.time()
 
-    def click(sel):
-        page.click(sel)
+        def at(sec):
+            d = T0 + sec - time.time()
+            if d > 0:
+                time.sleep(d)
 
-    def show(sel, block="start", dy=-140):
-        page.evaluate(f"(() => {{ const e = document.querySelector({json.dumps(sel)}); if (e) {{ e.scrollIntoView({{block: '{block}'}}); window.scrollBy(0, {dy}); }} }})()")
+        def run(js):  # fire and forget: the timeline keeps its own clock
+            page.evaluate("code => { (async () => { await (0, eval)(`(async () => { ${code} })()`); })().catch(e => console.error('act failed', String(e))); }", js)
 
-    def js(code):
-        page.evaluate(f"(async () => {{ {code} }})()")
-
-    def focus(sel, dy=-170):
-        page.evaluate(f"(() => {{ const e = document.querySelector({json.dumps(sel)}); if (e) scrollTo({{ top: e.getBoundingClientRect().top + scrollY + {dy} }}); }})()")
-
-    F = "window.fetchDemo"
-    # open: Batatinha's usual handled live, above the fold
-    at(0.3)
-    click("#again")
-    # problem: the hero stays, the banner says the problem
-    at(S["teach"]["start"])
-    js(f"{F}.per.petshop.lesson = 0; {F}.go('teach', {{ scroll: true }});")
-    at(S["teach"]["start"] + 1.2)
-    click("#do-teach")
-    at(S["compile"]["start"])
-    click("#do-compile")
-    focus("#stage", -130)
-    at(S["compile"]["start"] + 6.5)
-    page.evaluate("(document.querySelector('#answer-all') || document.querySelector('[data-answer]'))?.click()")
-    at(S["backtest"]["start"])
-    js(f"{F}.go('backtest', {{ scroll: true }});")
-    at(S["backtest"]["start"] + 1.0)
-    click("#do-bt")
-    focus("#stage", -130)
-    at(S["live"]["start"])
-    click("#turn-on")
-    focus("#stage", -130)
-    at(S["live"]["start"] + 0.6)
-    js(f"{F}.runQueue();")
-    at(S["live"]["start"] + 3.2)
-    focus("#f-M1", -330)
-    at(S["live"]["start"] + 7.5)
-    focus("[data-card]", -260)
-    at(S["live"]["start"] + 10.5)
-    page.click('[data-act="approve"]')
-    at(S["held"]["start"])
-    focus("#f-M8", -160)
-    at(S["agent"]["start"])
-    focus("#f-M7", -160)
-    at(S["agent"]["start"] + 4.5)
-    focus("#f-M7 .agentbox", -150)
-    at(S["agent"]["start"] + 8.5)
-    focus("#f-M7 .options", -190)
-    at(S["agent"]["start"] + 11)
-    page.click('[data-choose="M7:A"]')
-    focus("#f-M7 .okmsg", -190)
-    # judge: same app, other tab
-    at(S["judge"]["start"] + 0.5)
-    js(f"await {F}.setScen('judge'); {F}.go('live'); scrollTo({{ top: 0 }});")
-    at(S["judge"]["start"] + 4.5)
-    js(f"{F}.runQueue();")
-    focus("#stage", -130)
-    at(S["judge"]["start"] + 9)
-    focus("#f-S2", -160)
-    at(S["judge"]["start"] + 14)
-    focus(".judgefoot", -420)
-    # stop: slow tools, stop mid-call
-    at(S["stop"]["start"])
-    js(f"await {F}.setScen('petshop'); {F}.go('live'); {F}.state.slow = true; scrollTo({{ top: 0 }});")
-    at(S["stop"]["start"] + 0.8)
-    js(f"{F}.runQueue();")
-    at(S["stop"]["start"] + 3.2)
-    click("#stop")
-    at(S["stop"]["start"] + 3.8)
-    focus("#feed", -330)
-    # audit
-    at(S["audit"]["start"])
-    click("#resume")
-    js(f"{F}.state.slow = false; {F}.go('safety', {{ scroll: true }});")
-    at(S["audit"]["start"] + 1.0)
-    click("#do-verify")
-    at(S["audit"]["start"] + 3.6)
-    click("#do-tamper")
-    # numbers: cards over the hero; close: Batatinha's usual again, then the closing card
-    at(S["numbers"]["start"])
-    page.evaluate("scrollTo({ top: 0 })")
-    at(S["close"]["start"])
-    click("#again")
-    at(TOTAL + 0.6)
-    grab.communicate(b"q", timeout=30)
+        for at_s, sid, js in sorted((S[k]["start"] + a, k, js) for k, acts in ACTS.items() for a, js in acts):
+            at(at_s)
+            run(js)
+        at(TOTAL + 0.8)
+        grab.communicate(b"q", timeout=60)
+        for p in procs:
+            p.terminate()
+        LEAD_S = T0 - GRAB0
     ctx.close()
     browser.close()
+(OUT / "console.txt").write_text(chr(10).join(console), encoding="utf-8")
+print("console problems:", len(console))
 
-for p in procs:
-    p.terminate()
-lead = T0 - GRAB0
 
-# ---------------------------------------------------------------- 3. mux
+# ------------------------------------------------------------------ 4. the frame around the recording
+@lru_cache(maxsize=None)
+def font(kind: str, size: int):
+    files = {"display": ["Bricolage.ttf"], "bold": ["Atkinson-Bold.ttf"], "regular": ["Atkinson-Regular.ttf"]}[kind]
+    paths = [FONTS / f for f in files] + [Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"), Path("C:/Windows/Fonts/arialbd.ttf")]
+    for p in paths:
+        if p.exists():
+            f = ImageFont.truetype(str(p), size)
+            if kind == "display":
+                try:
+                    vals = []
+                    for a in f.get_variation_axes():
+                        name = a.get("name", b"")
+                        name = name.decode() if isinstance(name, bytes) else str(name)
+                        if "eight" in name:
+                            vals.append(800)
+                        elif "ptical" in name:
+                            vals.append(max(a["minimum"], min(a["maximum"], size)))
+                        else:
+                            vals.append(a.get("default", a["minimum"]))
+                    f.set_variation_by_axes(vals)
+                except Exception:
+                    pass
+            return f
+    return ImageFont.load_default()
+
+
+def wrap(d, s, f, maxw):
+    lines, cur = [], ""
+    for w in s.split():
+        trial = (cur + " " + w).strip()
+        if not cur or d.textlength(trial, font=f) <= maxw:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+    return lines + ([cur] if cur else [])
+
+
+def ease(p):
+    p = max(0.0, min(1.0, p))
+    return 1 - (1 - p) ** 3
+
+
+@lru_cache(maxsize=1)
+def base():
+    """Ink background with a transparent window where the recording shows through."""
+    im = Image.new("RGBA", (W, H), INK + (255,))
+    d = ImageDraw.Draw(im)
+    for y in range(0, H, 36):                        # a quiet dot grid on the right
+        for x in range(FX + FW + 40, W, 36):
+            d.ellipse((x - 1.5, y - 1.5, x + 1.5, y + 1.5), fill=INK2)
+    d.rounded_rectangle((FX - 8, FY - 8, FX + FW + 8, FY + FH + 8), 24, fill=(14, 21, 29, 255))
+    hole = Image.new("L", (W, H), 255)
+    ImageDraw.Draw(hole).rounded_rectangle((FX, FY, FX + FW, FY + FH), 16, fill=0)
+    im.putalpha(Image.fromarray(np.minimum(np.array(im.split()[3]), np.array(hole))))
+    return im
+
+
+# mouth from the voice track, one value per video frame
+N = int(TOTAL * SR)
+voice = np.zeros(N)
+for s in timeline:
+    a = load(s["file"])
+    i = int(s["voice_at"] * SR)
+    j = min(N, i + len(a))
+    voice[i:j] += a[: j - i] / (np.abs(a).max() + 1e-9) * 0.92
+hop = SR // FPS
+ENV = np.array([math.sqrt(float(np.mean(voice[k:k + hop] ** 2))) for k in range(0, N, hop)])
+ENV = ENV / (ENV.max() * 0.55 + 1e-9)
+
+
+def mouth_at(t):
+    e = ENV[min(len(ENV) - 1, int(t * FPS))]
+    return 0 if e < 0.12 else 1 if e < 0.45 else 2 if e < 0.8 else 3
+
+
+def scene_at(t):
+    cur = [s for s in timeline if s["start"] <= t]
+    return cur[-1] if cur else timeline[0]
+
+
+def caption(d, t):
+    for a, b, s in CAPS:
+        if a <= t < b:
+            f = font("bold", 38)
+            lines = wrap(d, s, f, FW - 90)
+            if len(lines) > 2:
+                f = font("bold", 32)
+                lines = wrap(d, s, f, FW - 80)
+            lh = f.size + 12
+            mw = max(d.textlength(l, font=f) for l in lines)
+            cy = (FY + FH + H) // 2 + 2
+            y0 = cy - lh * len(lines) / 2
+            mx = FX + FW / 2
+            d.rounded_rectangle((mx - mw / 2 - 26, y0 - 10, mx + mw / 2 + 26, y0 + lh * len(lines) + 6), 18, fill=WHITE + (255,))
+            for k, l in enumerate(lines):
+                d.text((mx, y0 + lh * k + lh / 2), l, font=f, fill=INK, anchor="mm")
+            return
+
+
+def pup(im, t, cx, bottom):
+    m = mouth_at(t)
+    blink = 1 if (t % 3.7) < 0.14 else 0
+    sp = sprites[(m, blink)]
+    bob = int(4 * math.sin(t * 2 * math.pi * 1.6)) if m else 0
+    im.alpha_composite(sp, (int(cx - sp.width / 2), int(bottom - sp.height + bob)))
+
+
+def column(im, d, t, s):
+    k = s["i"]
+    dt = t - s["start"]
+    off = int(26 * (1 - ease(dt / 0.4)))
+    d.text((CX, 86 + off), f"{k}/{len(timeline) - 1}", font=font("display", 42), fill=LIME, anchor="mm")
+    f = font("display", 62)
+    y = 150 + off
+    for ln in wrap(d, s["title"], f, 430):
+        d.text((CX, y), ln, font=f, fill=WHITE, anchor="mt")
+        y += 70
+    if s.get("stat"):
+        big, small = s["stat"]
+        so = int(30 * (1 - ease((dt - 0.5) / 0.45)))
+        if dt > 0.5:
+            fb = font("display", 84 if len(big) < 9 else 66)
+            y += 54
+            d.text((CX, y + so), big, font=fb, fill=LIME, anchor="mt")
+            y += fb.size + 26
+            fs = font("regular", 30)
+            for ln in wrap(d, small, fs, 420):
+                d.text((CX, y + so), ln, font=fs, fill=SOFT, anchor="mt")
+                y += 40
+    pup(im, t, CX, H - 26)
+
+
+def intro_card(t):
+    """The opening: the problem, the token counter, then Fetch. Fully opaque."""
+    im = Image.new("RGBA", (W, H), INK + (255,))
+    d = ImageDraw.Draw(im)
+    s0, s1, s2, s3 = (S["intro"]["sents"][k][0] for k in range(4))
+    a = ease((t - 0.25) / 0.45)
+    if t < s3:
+        big = font("display", 104 if t < s1 else 70)
+        y = 400 if t < s1 else 230
+        d.text((W / 2, y + 30 * (1 - a)), "Tired of repetitive tasks?", font=big, fill=WHITE, anchor="mm")
+    if s1 <= t < s3:
+        p = min(1.0, (t - s1) / max(0.5, s2 - s1 - 0.2))
+        n = int(13573 * int(1 + 73 * p ** 2.2))
+        d.text((W / 2, 470), f"{n:,}", font=font("display", 170), fill=LIME, anchor="mm")
+        d.text((W / 2, 600), "tokens burned by an AI agent", font=font("bold", 44), fill=WHITE, anchor="mm")
+        d.text((W / 2, 660), f"{int(agent['median_tokens']):,} per case (measured), every single repeat", font=font("regular", 32), fill=SOFT, anchor="mm")
+        if t >= s2:
+            q = ease((t - s2) / 0.35)
+            w = d.textlength(f"{n:,}", font=font("display", 170))
+            d.line((W / 2 - w / 2 - 20, 478, W / 2 - w / 2 - 20 + (w + 40) * q, 470), fill=(214, 72, 62), width=14)
+            d.text((W / 2, 820), "Your problems are over.", font=font("display", 76), fill=WHITE, anchor="mm")
+    if t >= s3:
+        q = ease((t - s3) / 0.4)
+        ball = sprites[("ball", 230)]
+        f = font("display", 220)
+        tw = d.textlength("Fetch", font=f)
+        x0 = W / 2 - (ball.width + 40 + tw) / 2
+        y = 420 + 40 * (1 - q)
+        im.alpha_composite(ball, (int(x0), int(y - ball.height / 2)))
+        d.text((x0 + ball.width + 40, y), "Fetch", font=f, fill=WHITE, anchor="lm")
+        d.text((W / 2, 640 + 20 * (1 - q)), "Your repeat tasks, handled.", font=font("display", 64), fill=LIME, anchor="mm")
+    caption(d, t)
+    return im
+
+
+def end_card(t):
+    im = Image.new("RGBA", (W, H), INK + (255,))
+    d = ImageDraw.Draw(im)
+    ball = sprites[("ball", 150)]
+    f = font("display", 150)
+    tw = d.textlength("Fetch", font=f)
+    x0 = W / 2 - (ball.width + 32 + tw) / 2
+    im.alpha_composite(ball, (int(x0), int(210 - ball.height / 2)))
+    d.text((x0 + ball.width + 32, 210), "Fetch", font=f, fill=WHITE, anchor="lm")
+    d.text((W / 2, 350), "Your repeat tasks, handled.", font=font("display", 58), fill=WHITE, anchor="mm")
+    fu = font("bold", 40)
+    uw = d.textlength(URL, font=fu)
+    d.rounded_rectangle((W / 2 - uw / 2 - 40, 425, W / 2 + uw / 2 + 40, 505), 40, fill=LIME)
+    d.text((W / 2, 465), URL, font=fu, fill=INK, anchor="mm")
+    d.text((W / 2, 545), "Try it live: runs in your browser, no sign-up, 0 tokens per repeat.", font=font("regular", 32), fill=SOFT, anchor="mm")
+    if t >= CLOSING:
+        q = ease((t - CLOSING) / 0.4)
+        d.text((W / 2, 680 + 24 * (1 - q)), "Less repeating. More living.", font=font("display", 84), fill=LIME, anchor="mm")
+    fs = font("regular", 23)
+    y = 905
+    for ln in wrap(d, CREDIT_IDEA, fs, 1500) + [CREDIT_MUSIC]:
+        d.text((W / 2, y), ln, font=fs, fill=SOFT, anchor="mm")
+        y += 34
+    pup(im, t, W - 190, 860)
+    return im
+
+
+def frame(t):
+    if t < INTRO_END + 0.5:
+        card = intro_card(t)
+        if t < INTRO_END:
+            return card
+    im = base().copy()
+    d = ImageDraw.Draw(im)
+    column(im, d, t, scene_at(t))
+    caption(d, t)
+    if t < INTRO_END + 0.5:                            # the title card slides up and the demo shows through
+        im.alpha_composite(card.crop((0, int(H * ease((t - INTRO_END) / 0.5)), W, H)), (0, 0))
+    if t >= ENDCARD:
+        ec = end_card(t)
+        a = ease((t - ENDCARD) / 0.45)
+        if a < 1:
+            ec.putalpha(int(255 * a))
+        im.alpha_composite(ec)
+    return im
+
+
+# ------------------------------------------------------------------ 5. sound: voice, ducked music, tonal effects
+def tt(d):
+    return np.arange(int(d * SR)) / SR
+
+
+def chime(f, d=0.9):
+    x = tt(d)
+    return (np.sin(2 * np.pi * f * x) + 0.35 * np.sin(4 * np.pi * f * x)) * np.exp(-x * 5) * np.minimum(1, x / 0.004)
+
+
+def pop():
+    x = tt(0.11)
+    return np.sin(2 * np.pi * (650 * x - 1300 * x * x)) * np.exp(-x * 30) * np.minimum(1, x / 0.003)
+
+
+def click():
+    x = tt(0.05)
+    return np.sin(2 * np.pi * 1250 * x) * np.exp(-x * 90) * np.minimum(1, x / 0.002)
+
+
+def tick(f=1900):
+    x = tt(0.035)
+    return np.sin(2 * np.pi * f * x) * np.exp(-x * 120) * np.minimum(1, x / 0.002)
+
+
+def swish():
+    x = tt(0.32)
+    return np.sin(2 * np.pi * (450 * x + 1700 * x * x)) * np.sin(np.pi * x / 0.32) ** 2
+
+
+sfx = np.zeros(N)
+
+
+def add(buf, t0, a, g=1.0):
+    i = int(t0 * SR)
+    if 0 <= i < N:
+        j = min(N, i + len(a))
+        buf[i:j] += a[: j - i] * g
+
+
+s1, s2, s3 = (S["intro"]["sents"][k][0] for k in (1, 2, 3))
+k = 0
+while s1 + k * 0.11 < s2:                              # the token counter ticking up
+    add(sfx, s1 + k * 0.11, tick(1700 + 30 * (k % 8)), 0.16)
+    k += 1
+add(sfx, s2 + 0.05, pop(), 0.5)
+add(sfx, s3, chime(1046.5), 0.42)
+add(sfx, s3 + 0.12, chime(1568), 0.36)
+add(sfx, INTRO_END, swish(), 0.34)
+for s in timeline[2:]:
+    add(sfx, s["start"], pop(), 0.28)                  # a soft pop when the chapter changes
+for c in CLICKS:
+    add(sfx, c, click(), 0.33)
+add(sfx, ENDCARD, chime(880), 0.36)
+add(sfx, ENDCARD + 0.14, chime(1318.5), 0.34)
+add(sfx, CLOSING + 0.1, chime(1760, 1.4), 0.3)
+
+music = load(ROOT / "video" / "music" / "Funkorama.mp3")
+while len(music) < N:
+    music = np.concatenate([music, music])
+music = music[:N] / (np.abs(music).max() + 1e-9)
+kern = SR // 4
+talk = (np.abs(voice) > 0.02).astype(float)
+c = np.cumsum(np.concatenate([np.zeros(kern), talk]))
+duck = 1 - 0.68 * np.clip((c[kern:] - c[:-kern]) / kern * 3, 0, 1)
+gain = np.full(N, 0.24)
+gain[: int(0.8 * SR)] *= np.linspace(0, 1, int(0.8 * SR))     # music fades in under the title card
+gain[int((TOTAL - 2.6) * SR):] *= np.linspace(1, 0, N - int((TOTAL - 2.6) * SR))
+mix = voice + sfx * 0.6 + music * gain * duck
+mix = np.tanh(mix * 0.9) / np.tanh(0.9)
+mix = mix / (np.abs(mix).max() + 1e-9) * 0.95
+pcm = (np.stack([mix, mix], 1) * 32767).astype("<i2")
+with wave.open(str(OUT / "mix.wav"), "wb") as w:
+    w.setnchannels(2)
+    w.setsampwidth(2)
+    w.setframerate(SR)
+    w.writeframes(pcm.tobytes())
+
+if PREVIEW:
+    shot = Image.new("RGB", (VW, VH), (238, 243, 248))
+    if os.environ.get("FETCH_PREVIEW_SHOT"):
+        shot = Image.open(os.environ["FETCH_PREVIEW_SHOT"]).convert("RGB")
+    bg = Image.new("RGBA", (W, H), INK + (255,))
+    bg.paste(shot.resize((FW, FH)), (FX, FY))
+    for sec in (0.6, s1 + 1.5, s2 + 0.5, s3 + 0.8, INTRO_END + 0.25, S["hello"]["start"] + 3, S["story"]["start"] + 3,
+                S["why"]["start"] + 3, S["judge"]["start"] + 3, ENDCARD + 0.3, CLOSING + 1):
+        im = bg.copy()
+        im.alpha_composite(frame(sec))
+        im.convert("RGB").save(OUT / f"preview_{sec:05.1f}.png")
+    print("preview frames in", OUT, "total", TOTAL)
+    sys.exit(0)
+
+# ------------------------------------------------------------------ 6. compose and encode
 final = OUT / "fetch-demo.mp4"
-sh("ffmpeg", "-y", "-ss", f"{lead:.3f}", "-i", str(OUT / "raw.mkv"), "-i", str(OUT / "narration.wav"),
-   "-map", "0:v", "-map", "1:a", "-t", f"{TOTAL:.2f}", "-r", str(FPS), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
-   "-preset", "medium", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(final))
-marks = [1, 5, 9, 12] + [round(s["start"] + 4, 1) for s in timeline] + [round(c["s"] + 1.2, 1) for c in cards if c["kind"] == "big"]
-for sec in sorted(set(marks)):
+ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-ss", f"{LEAD_S:.3f}", "-i", str(OUT / "raw.mkv"),
+                       "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                       "-i", str(OUT / "mix.wav"),
+                       "-filter_complex", f"[0:v]fps={FPS},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=10,"
+                                          f"scale={FW}:{FH}:flags=lanczos,pad={W}:{H}:{FX}:{FY}:color=#1c2733[bg];[bg][1:v]overlay=0:0:shortest=1[v]",
+                       "-map", "[v]", "-map", "2:a", "-t", f"{TOTAL:.2f}", "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+                       "-pix_fmt", "yuv420p", "-r", str(FPS), "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", str(SR),
+                       "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(final)], stdin=subprocess.PIPE)
+for n in range(int(TOTAL * FPS)):
+    ff.stdin.write(frame(n / FPS).tobytes())
+ff.stdin.close()
+ff.wait()
+assert ff.returncode == 0, "encode failed"
+
+marks = [0.5, s1 + 1.5, s3 + 0.8, INTRO_END + 0.25] + [round(s["start"] + 4.5, 1) for s in timeline[1:]] + \
+        [round(s["start"] + s["end"], 1) / 2 for s in timeline[1:]] + [ENDCARD + 1, CLOSING + 1]
+for sec in sorted(set(round(m, 1) for m in marks)):
     if sec < TOTAL:
         sh("ffmpeg", "-y", "-ss", str(sec), "-i", str(final), "-frames:v", "1", str(OUT / f"frame_{sec:05.1f}.png"))
+sh("ffmpeg", "-y", "-i", str(final), "-vf", "fps=1/6,scale=384:-1,tile=5x6", "-frames:v", "1", str(OUT / "sheet.png"))
 (OUT / "timeline.json").write_text(json.dumps({"total": TOTAL, "scenes": [{k: v for k, v in s.items() if k != "file"} for s in timeline],
-                                               "captions": caps}, indent=1, default=str), encoding="utf-8")
+                                               "captions": CAPS, "clicks": CLICKS}, indent=1, default=str), encoding="utf-8")
 print("video:", final, f"{duration(final):.1f}s")

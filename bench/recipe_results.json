@@ -287,11 +287,11 @@
      "id": "H-U06",
      "verdict": "different",
      "reasons": [
-      "charge_card.amount: person $12.96, recipe $14.40",
-      "send_reply.text: the reply states $12.96, the recipe states $14.40"
+      "charge_card.amount: person $35.37, recipe $39.30",
+      "send_reply.text: the reply states $35.37, the recipe states $39.30"
      ],
      "paused": [],
-     "note": "Owner charged 10% less by hand: a loyalty discount she gives Tom."
+     "note": "Owner gave Ana 10% off by hand: it was Batatinha’s birthday month."
     }
    ]
   },
