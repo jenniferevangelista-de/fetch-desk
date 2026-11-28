@@ -2,7 +2,7 @@
 
 **Your repeat tasks, handled.** Teach it once. Then walk away.
 
-**▶ Try it live:** [jenniferevangelista-de.github.io/fetch-desk](https://jenniferevangelista-de.github.io/fetch-desk/). No install, no login, no API key: the repeat work needs no model, so the demo really runs in your browser, on labelled sample data. **▶ Demo video:** VIDEO_LINK · Track: **Open Track**
+**▶ Try it live:** [jenniferevangelista-de.github.io/fetch-desk](https://jenniferevangelista-de.github.io/fetch-desk/). No install, no login, no API key: the repeat work needs no model, so the demo really runs in your browser, on labelled sample data. **▶ Demo video:** [youtu.be/8HoiPm1Qdxc](https://youtu.be/8HoiPm1Qdxc) (2:40) · Track: **Open Track**
 
 > Inspired by the idea behind Muscle Memory (Builder Agent-Native Hackathon winner). Different code, different business, plus a kill switch, a hash-chained audit trail and an offline no-AI mode.
 
