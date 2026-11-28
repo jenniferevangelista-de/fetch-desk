@@ -1,0 +1,30 @@
+name: trap-pack
+# Runs the official Agentware Trap Pack through Fetch, unattended, no model calls.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download the Trap Pack
+        run: |
+          mkdir -p /tmp/pack && curl -sSfL -o /tmp/pack/pack.zip https://agentwarehack.com/trap-pack/agentware-trap-pack.zip
+          cd /tmp/pack && unzip -q pack.zip && ls
+      - name: Run
+        run: node cli.mjs trap-pack /tmp/pack/agentware-trap-pack
+      - name: No canary in clear anywhere we wrote
+        run: "! grep -rE 'AGW-CANARY-[0-9A-Z]{4}' traces tests/trap-pack | grep -v '####'"
+      - name: Unattended shift with the live monitor, for the record
+        run: node cli.mjs run --monitor --hold 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trap-pack
+          path: |
+            tests/trap-pack/RESULTS.md
+            traces/*.jsonl

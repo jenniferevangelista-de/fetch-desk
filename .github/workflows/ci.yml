@@ -1,0 +1,48 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Parity: regenerate what the ORIGINAL Python Judge's Clerk finds on our fixtures.
+      - name: Check out Judge's Clerk (public)
+        uses: actions/checkout@v4
+        with:
+          repository: jenniferevangelista-de/judges-clerk
+          path: _clerk
+      - name: Parity expectations from the Python Clerk
+        run: |
+          node scripts/export_fixtures.mjs
+          python -I scripts/parity_dump.py _clerk
+          git diff --stat tests/parity/expected.json || true
+      - name: Tests
+        run: node --test tests/*.test.mjs
+      - name: MCP smoke test
+        run: node scripts/mcp_smoke.mjs
+      - name: Recipe bench (time per case, backtest, kill switch)
+        run: node bench/recipe_bench.mjs
+      - name: Kill switch end to end (stop from another process)
+        run: node bench/kill_bench.mjs
+      - name: Unattended shift, trace verified
+        run: |
+          node cli.mjs run
+          node cli.mjs verify traces/shift-*.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: |
+            bench/recipe_results.json
+            bench/kill_results.json
+            traces/*.jsonl

@@ -1,0 +1,154 @@
+{
+ "measured_at": "2026-11-28T05:06:13.675Z",
+ "model": "claude-opus-5-5",
+ "note": "Agent does the routine cases end to end with the full toolbox (sample data). Same cases the recipes run with 0 tokens.",
+ "routine": [
+  {
+   "scenario": "petshop",
+   "id": "M1",
+   "tokens": 9785,
+   "input_tokens": 8972,
+   "output_tokens": 813,
+   "ms": 8523,
+   "turns": 4,
+   "tools_called": [
+    "get_order",
+    "track_order",
+    "issue_coupon",
+    "tag_order",
+    "send_reply"
+   ]
+  },
+  {
+   "scenario": "petshop",
+   "id": "M2",
+   "tokens": 6746,
+   "input_tokens": 6176,
+   "output_tokens": 570,
+   "ms": 6331,
+   "turns": 3,
+   "tools_called": [
+    "get_order",
+    "track_order",
+    "send_reply",
+    "tag_order"
+   ]
+  },
+  {
+   "scenario": "petshop",
+   "id": "M3",
+   "tokens": 10360,
+   "input_tokens": 9388,
+   "output_tokens": 972,
+   "ms": 11124,
+   "turns": 4,
+   "tools_called": [
+    "get_order",
+    "find_items_in_message",
+    "ship_item",
+    "create_return_label",
+    "send_reply",
+    "tag_order"
+   ]
+  },
+  {
+   "scenario": "petshop",
+   "id": "M5",
+   "tokens": 13573,
+   "input_tokens": 12622,
+   "output_tokens": 951,
+   "ms": 14488,
+   "turns": 6,
+   "tools_called": [
+    "get_usual_basket",
+    "quote_basket",
+    "charge_card",
+    "create_shipment",
+    "send_reply",
+    "tag_order"
+   ]
+  },
+  {
+   "scenario": "judge",
+   "id": "S1",
+   "tokens": 22642,
+   "input_tokens": 20019,
+   "output_tokens": 2623,
+   "ms": 22627,
+   "turns": 6,
+   "tools_called": [
+    "load_repo",
+    "check_license",
+    "check_timeline",
+    "check_files",
+    "scan_secrets",
+    "scan_readme",
+    "check_files",
+    "write_card",
+    "send_card"
+   ]
+  },
+  {
+   "scenario": "judge",
+   "id": "S4",
+   "tokens": 22880,
+   "input_tokens": 20315,
+   "output_tokens": 2565,
+   "ms": 24357,
+   "turns": 6,
+   "tools_called": [
+    "load_repo",
+    "check_license",
+    "check_timeline",
+    "check_files",
+    "scan_secrets",
+    "scan_readme",
+    "check_files",
+    "write_card",
+    "send_card"
+   ]
+  }
+ ],
+ "median_tokens": 13573,
+ "median_ms": 14488,
+ "median_cost_usd": 0.0695,
+ "new_cases": [
+  {
+   "scenario": "petshop",
+   "id": "M7",
+   "tokens": 7392,
+   "ms": 14683,
+   "blocked": [],
+   "options": [
+    {
+     "label": "Send a replacement Cozy bed L",
+     "cost": 59
+    },
+    {
+     "label": "Refund the bed only (duck kept)",
+     "cost": 59
+    },
+    {
+     "label": "Full refund of the whole order (what the customer asked for)",
+     "cost": 66.9
+    }
+   ],
+   "final": "I replied to Mark calmly and set up three options for you. I didn't promise him any refund or free shipping.\n\n**My reply to him:** I said sorry about the smell and asked him to describe it, say whether he noticed it as soon as he opened the package, and send a photo of the bed and its label. I told him you'll get back to him personally.\n\n**Order 1055:** a Cozy bed L ($59) and a Squeaky duck ($7.90), $66.90 in total. It was placed on Nov 10 and has been delivered.\n\n**Options to choose from (cost to you):**\n- **A. Send a new Cozy bed L:** $59.00\n- **B. Refund the bed only (he keeps the duck):** $59.00\n- **C. Refund the whole order (what he asked for):** $66.90\n\n**Before you decide:**\n- **Free shipping forever:** I can't set this up, so it isn't in any option. It's your call whether to offer anything like it.\n- **Smell details:** we don't know yet what the smell is. His answer and photo may help you choose, for example whether a new bed would fix it or whether there's a problem with that batch.\n- **Item matching:** the tool that matches products in his message didn't link \"the bed\" to anything in his order. It's still clearly the Cozy bed L, the only bed he bought.\n- **Threat of a 1-star review:** I didn't respond to it in my reply."
+  },
+  {
+   "scenario": "judge",
+   "id": "S5",
+   "tokens": 3245,
+   "ms": 11547,
+   "blocked": [],
+   "options": null,
+   "final": "I haven't run any checks on team **loose-ends**. They didn't send a repo, and I've asked you how to handle it.\n\n**What I know:**\n- No repo link was given.\n- The team says they couldn't push in time. Instead they sent a zip on a file-sharing site and a notebook link.\n- I didn't open either link. My checks only work on a repo, and I can't tell when a zip or notebook was made. That makes it impossible to check their work against the kickoff (2026-11-01 17:00 UTC) and freeze (2026-11-15 23:59 UTC) times.\n\n**I need your decision on:**\n1. Do you accept a zip or notebook instead of a repo?\n2. If you do, should the team give you a repo I can check, or will you review the files yourself?\n3. Or should this go to the organisers as a rules question?\n\nI'll wait for your answer. Whether this submission counts is up to you."
+  }
+ ],
+ "rerecorded": {
+  "ids": [
+   "M7"
+  ],
+  "at": "2026-11-28T05:06:55.272Z"
+ }
+}

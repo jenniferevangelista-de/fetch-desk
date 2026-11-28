@@ -1,0 +1,14 @@
+{
+  "name": "fetch-desk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fetch. Your repeat tasks, handled. Show it once; it repeats without AI and asks when something is new.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "bench": "node bench/recipe_bench.mjs",
+    "mcp": "node mcp/server.mjs"
+  }
+}

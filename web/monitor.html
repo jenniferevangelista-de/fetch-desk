@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fetch monitor</title>
+<style>
+  :root { --bg: #121a22; --surface: #1a2530; --text: #e8eef4; --muted: #a3b3c2; --line: #2c3a48; --ball: #cdeb3b; --recipe: #5fd39a; --agent: #b3a6ff; --wait: #ffc069; --danger: #f0605a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
+  h1 { font-size: 20px; margin: 0; } h1 small { color: var(--muted); font-weight: 400; font-size: 14px; }
+  #stop { margin-left: auto; background: var(--danger); color: #fff; border: 0; border-radius: 999px; padding: 10px 20px; font: 700 16px system-ui; cursor: pointer; }
+  #stop:disabled { opacity: .6; }
+  .grid { display: grid; grid-template-columns: 300px 1fr; gap: 18px; padding: 18px 20px; }
+  .card { background: var(--surface); border-radius: 14px; padding: 14px 16px; }
+  dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; } dt { color: var(--muted); } dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+  #now { font-size: 17px; font-weight: 700; margin-bottom: 6px; } #why { color: var(--muted); }
+  #log { font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: calc(100vh - 140px); overflow: auto; }
+  .k-tool_call { color: var(--text); } .k-tool_result { color: var(--muted); } .k-route { color: var(--ball); } .k-approval_requested, .k-queued_for_person { color: var(--wait); }
+  .k-blocked, .k-halt, .k-kill_switch, .k-tool_cancelled { color: var(--danger); font-weight: 700; } .k-agent_start, .k-agent_end { color: var(--agent); }
+  #banner { display: none; background: var(--danger); color: #fff; padding: 10px 20px; font-weight: 700; }
+</style>
+</head>
+<body>
+<header><h1>Fetch monitor <small>live: every step, tool call, decision and cost</small></h1><button id="stop" type="button">■ STOP</button></header>
+<div id="banner"></div>
+<div class="grid">
+  <aside>
+    <div class="card"><div id="now">Waiting for the shift…</div><div id="why"></div></div>
+    <div class="card" style="margin-top:14px"><dl id="tot"></dl></div>
+  </aside>
+  <main class="card"><div id="log" aria-live="polite"></div></main>
+</div>
+<script>
+const log = document.getElementById('log');
+const line = (r) => { const d = r.data || {}; const t = r.ts.slice(11, 23);
+  const s = { tool_call: `CALL    ${d.tool} ${JSON.stringify(d.args || {}).slice(0, 140)}`, tool_result: `RESULT  ${d.tool} -> ${(d.summary || '').slice(0, 120)}`, route: `ROUTE   ${d.case} -> ${d.to} (${d.why})`, approval_requested: `WAITS   ${d.tool}: ${d.why}`, queued_for_person: `QUEUED  ${d.case} for a person: ${d.why}`, blocked: `BLOCKED ${d.what} (${d.rule})`, halt: `HALT    stopped after ${d.latency_ms} ms`, tool_cancelled: `CANCEL  ${d.tool}: ${d.why}`, kill_switch: `KILL    ${d.reason || ''}` }[r.kind] || `${r.kind.toUpperCase().padEnd(7)} ${JSON.stringify(d).slice(0, 160)}`;
+  return `<div class="k-${r.kind}">${t}  #${r.hash.slice(0, 8)}  ${s.replace(/[&<]/g, (c) => c === '&' ? '&amp;' : '&lt;')}</div>`; };
+const es = new EventSource('/events');
+es.onmessage = (e) => {
+  const { rec, totals } = JSON.parse(e.data);
+  log.insertAdjacentHTML('beforeend', line(rec)); log.scrollTop = log.scrollHeight;
+  if (['route', 'tool_call', 'approval_requested', 'agent_start'].includes(rec.kind)) { document.getElementById('now').textContent = rec.kind === 'route' ? `Case ${rec.data.case} → ${rec.data.to}` : rec.kind === 'tool_call' ? `Step: ${rec.data.tool}` : rec.kind === 'agent_start' ? 'Agent working (guarded)' : `Waiting for a person: ${rec.data.tool}`; document.getElementById('why').textContent = rec.data.why || ''; }
+  if (rec.kind === 'halt' || rec.kind === 'kill_switch') { const b = document.getElementById('banner'); b.style.display = 'block'; b.textContent = rec.kind === 'halt' ? `Stopped ${rec.data.latency_ms} ms after STOP, mid-call. Nothing runs until a person runs: node cli.mjs resume` : 'Kill switch on: ' + (rec.data.reason || ''); }
+  if (rec.kind === 'shift_end') document.getElementById('now').textContent = `Shift ${rec.data.status}`;
+  document.getElementById('tot').innerHTML = [['Cases', totals.cases], ['By recipe (0 tokens)', totals.recipe], ['Waiting for a person', totals.waiting], ['Held (orders aimed at AI)', totals.person], ['Agent', totals.agent], ['Tokens so far', totals.tokens], ['Cost so far', '$' + (totals.cost || 0).toFixed(2)]].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+};
+document.getElementById('stop').onclick = async (e) => { e.target.disabled = true; await fetch('/stop', { method: 'POST' }); e.target.textContent = 'Stopped'; };
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+scratch_tmp/
+node_modules/
+_clerk/
+_site/
+*.log
+.env
+.fetch/
+tests/parity/fixtures.json

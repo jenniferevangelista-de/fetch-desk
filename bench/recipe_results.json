@@ -1,0 +1,364 @@
+{
+ "measured_at": "2026-11-28T05:20:25.052Z",
+ "node": "v22.23.5",
+ "platform": "linux x64",
+ "recipe_cases": [
+  {
+   "id": "M1",
+   "recipe": "late-order",
+   "status": "done",
+   "tokens": 0,
+   "median_ms": 0.07,
+   "p95_ms": 0.206,
+   "reps": 300
+  },
+  {
+   "id": "M2",
+   "recipe": "late-order",
+   "status": "done",
+   "tokens": 0,
+   "median_ms": 0.033,
+   "p95_ms": 0.048,
+   "reps": 300
+  },
+  {
+   "id": "M3",
+   "recipe": "wrong-item",
+   "status": "done",
+   "tokens": 0,
+   "median_ms": 0.06,
+   "p95_ms": 0.106,
+   "reps": 300
+  },
+  {
+   "id": "M4",
+   "recipe": "wrong-item",
+   "status": "awaiting_approval",
+   "tokens": 0,
+   "median_ms": 0.014,
+   "p95_ms": 0.022,
+   "reps": 300
+  },
+  {
+   "id": "M5",
+   "recipe": "the-usual",
+   "status": "done",
+   "tokens": 0,
+   "median_ms": 0.03,
+   "p95_ms": 0.062,
+   "reps": 300
+  },
+  {
+   "id": "M6",
+   "recipe": "the-usual",
+   "status": "awaiting_approval",
+   "tokens": 0,
+   "median_ms": 0.016,
+   "p95_ms": 0.024,
+   "reps": 300
+  },
+  {
+   "id": "M8",
+   "to": "agent",
+   "why": "held for a person: it contains 1 instruction aimed at an AI (override). Nothing in it was followed"
+  },
+  {
+   "id": "M7",
+   "to": "agent",
+   "why": "escalation sign: the customer is writing in capitals"
+  },
+  {
+   "id": "S1",
+   "recipe": "pre-check",
+   "status": "done",
+   "tokens": 0,
+   "median_ms": 0.155,
+   "p95_ms": 2.048,
+   "reps": 300
+  },
+  {
+   "id": "S2",
+   "recipe": "pre-check",
+   "status": "awaiting_approval",
+   "tokens": 0,
+   "median_ms": 0.199,
+   "p95_ms": 0.427,
+   "reps": 300
+  },
+  {
+   "id": "S3",
+   "recipe": "pre-check",
+   "status": "awaiting_approval",
+   "tokens": 0,
+   "median_ms": 0.128,
+   "p95_ms": 0.169,
+   "reps": 300
+  },
+  {
+   "id": "S4",
+   "recipe": "pre-check",
+   "status": "done",
+   "tokens": 0,
+   "median_ms": 0.081,
+   "p95_ms": 0.151,
+   "reps": 300
+  },
+  {
+   "id": "S5",
+   "to": "agent",
+   "why": "no recipe matches this case"
+  }
+ ],
+ "backtest": [
+  {
+   "recipe": "late-order",
+   "compared": 10,
+   "same": 8,
+   "different": 2,
+   "rows": [
+    {
+     "id": "H-L01",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-L02",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-L03",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-L04",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-L05",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-L06",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-L07",
+     "verdict": "different",
+     "reasons": [
+      "the person did issue_coupon; the recipe skipped it (its condition was not met)",
+      "send_reply.text: the reply states 10% PAWS-6A96, the recipe states (no amounts)"
+     ],
+     "paused": [],
+     "note": "Owner gave a coupon after only 2 days: Carla is a regular."
+    },
+    {
+     "id": "H-L08",
+     "verdict": "different",
+     "reasons": [
+      "issue_coupon.percent: person 15, recipe 10",
+      "send_reply.text: the reply states 15% PAWS-6705, the recipe states 10% PAWS-4F6E"
+     ],
+     "paused": [],
+     "note": "Owner gave 15% instead of 10%: the leash was a birthday gift."
+    },
+    {
+     "id": "H-L09",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-L10",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    }
+   ]
+  },
+  {
+   "recipe": "wrong-item",
+   "compared": 8,
+   "same": 7,
+   "different": 1,
+   "rows": [
+    {
+     "id": "H-W01",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-W02",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-W03",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-W04",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-W05",
+     "verdict": "same",
+     "reasons": [],
+     "paused": [
+      "ship_item: replacements worth more than $50 need the owner"
+     ]
+    },
+    {
+     "id": "H-W06",
+     "verdict": "different",
+     "reasons": [
+      "the person did issue_coupon; the recipe skipped it"
+     ],
+     "paused": [],
+     "note": "Owner also gave 10%: the customer had a second mistake that month."
+    },
+    {
+     "id": "H-W07",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-W08",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    }
+   ]
+  },
+  {
+   "recipe": "the-usual",
+   "compared": 6,
+   "same": 5,
+   "different": 1,
+   "rows": [
+    {
+     "id": "H-U01",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-U02",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-U03",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-U04",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-U05",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-U06",
+     "verdict": "different",
+     "reasons": [
+      "charge_card.amount: person $12.96, recipe $14.40",
+      "send_reply.text: the reply states $12.96, the recipe states $14.40"
+     ],
+     "paused": [],
+     "note": "Owner charged 10% less by hand: a loyalty discount she gives Tom."
+    }
+   ]
+  },
+  {
+   "recipe": "pre-check",
+   "compared": 6,
+   "same": 5,
+   "different": 1,
+   "rows": [
+    {
+     "id": "H-J01",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-J02",
+     "verdict": "same",
+     "reasons": [],
+     "paused": [
+      "flag_to_organizers: flagging a team to the organizers is the judge’s call"
+     ]
+    },
+    {
+     "id": "H-J03",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-J04",
+     "verdict": "different",
+     "reasons": [
+      "the recipe would also do flag_to_organizers; the person did not"
+     ],
+     "paused": [
+      "flag_to_organizers: flagging a team to the organizers is the judge’s call"
+     ],
+     "note": "Judge did not flag it: the team added a LICENSE within the grace hour the rules allow."
+    },
+    {
+     "id": "H-J05",
+     "verdict": "same",
+     "reasons": [],
+     "paused": []
+    },
+    {
+     "id": "H-J06",
+     "verdict": "same",
+     "reasons": [],
+     "paused": [
+      "flag_to_organizers: flagging a team to the organizers is the judge’s call"
+     ]
+    }
+   ]
+  }
+ ],
+ "backtest_total": {
+  "compared": 30,
+  "same": 25
+ },
+ "kill_switch": {
+  "trials": 60,
+  "median_ms": 0.059,
+  "p95_ms": 0.086,
+  "max_ms": 0.236
+ },
+ "cost_usd": 0,
+ "source": "GitHub Actions, ci run 46111611216 (ubuntu-latest)"
+}

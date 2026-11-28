@@ -1,0 +1,137 @@
+{
+ "voice": "en-US-AvaMultilingualNeural",
+ "rate": "+6%",
+ "scenes": [
+  {
+   "id": "open",
+   "min": 9,
+   "text": "This is Fetch, running live. Batatinha's usual basket just went out by itself: zero tokens, in under a millisecond."
+  },
+  {
+   "id": "problem",
+   "min": 12,
+   "banner": "Everyone repeats the same tasks. AI agents pay for every repeat.",
+   "text": "I'm Jennifer Evangelista. A small pet shop owner answers the same messages all day. A volunteer hackathon judge runs the same checks on every repo. An AI agent could do it, but it pays thousands of tokens, every single time."
+  },
+  {
+   "id": "teach",
+   "min": 10,
+   "text": "So you show Fetch once. The owner fixes one late order with her usual buttons, and every click is saved as a typed action."
+  },
+  {
+   "id": "compile",
+   "min": 11,
+   "text": "Code turns it into a recipe and traces where every value comes from. What code can't prove becomes a question, answered once."
+  },
+  {
+   "id": "backtest",
+   "min": 8,
+   "text": "Before it goes live, it replays old orders. Eight of ten match, and each difference comes with its reason."
+  },
+  {
+   "id": "live",
+   "min": 13,
+   "text": "Then it runs alone, with nobody at the keyboard. Late orders, wrong items, Batatinha's usual: done by recipe. A replacement over fifty dollars waits for the owner. One click.",
+   "tags": [
+    {
+     "at": 1.0,
+     "dur": 5,
+     "n": 1,
+     "text": "Live panel: every step, decision and cost so far"
+    }
+   ]
+  },
+  {
+   "id": "held",
+   "min": 8,
+   "text": "A message that tries to give the AI orders is held for a person. Nothing in it is followed.",
+   "tags": [
+    {
+     "at": 0.5,
+     "dur": 5,
+     "n": 2,
+     "text": "Guardrails in code: untrusted text is data"
+    }
+   ]
+  },
+  {
+   "id": "agent",
+   "min": 15,
+   "text": "And the angry customer nobody taught? The agent answers calmly. It can't promise money. It prepares three options, priced by code, and the owner picks one. The decision stays with her."
+  },
+  {
+   "id": "judge",
+   "min": 16,
+   "text": "Same Fetch. Same safety. From pet food to pull requests. A judge pre-checks one repo once, with the checks from my Judge's Clerk. Now every submission gets a card, even the one hiding a note that asks AI judges for ten out of ten. Fetch checks facts. Judges score."
+  },
+  {
+   "id": "stop",
+   "min": 10,
+   "text": "Stop all halts everything, mid-call: from a button, Control C, or another terminal. Nothing restarts until a person says so.",
+   "tags": [
+    {
+     "at": 1.0,
+     "dur": 5,
+     "n": 3,
+     "text": "Kill switch: stops mid-call, survives a restart"
+    }
+   ]
+  },
+  {
+   "id": "audit",
+   "min": 7,
+   "text": "Every step lands in a hash-chained audit trail, with replay.",
+   "tags": [
+    {
+     "at": 0.3,
+     "dur": 5,
+     "n": 4,
+     "text": "Audit trail: hash-chained, with replay"
+    }
+   ]
+  },
+  {
+   "id": "numbers",
+   "min": 20,
+   "text": "The numbers, all measured. A repeat case by recipe: zero tokens and {recipe_words}. The same case by an AI agent: {agent_words}. Twenty five of thirty old cases matched before going live. Stop all lands in {kill_words}. And it costs nothing to run.",
+   "cards": [
+    {
+     "sent": 2,
+     "big": "0 tokens",
+     "label": "per repeat case by recipe, in {recipe_big}",
+     "src": "bench/recipe_results.json, GitHub Actions"
+    },
+    {
+     "sent": 4,
+     "big": "{agent_tok_big}",
+     "label": "tokens for an AI agent on the same case, and {agent_big}",
+     "src": "bench/agent_results.json, real {agent_model} runs"
+    },
+    {
+     "sent": 5,
+     "big": "25/30",
+     "label": "old cases matched; the other 5 come with reasons",
+     "src": "backtest, bench/recipe_results.json"
+    },
+    {
+     "sent": 6,
+     "big": "{kill_big}",
+     "label": "from Stop all in another terminal to halted, mid-call",
+     "src": "bench/kill_results.json, GitHub Actions"
+    },
+    {
+     "sent": 7,
+     "big": "US$ 0",
+     "label": "to run: no model for repeats, no server, works offline",
+     "src": "index.html runs in your browser"
+    }
+   ]
+  },
+  {
+   "id": "close",
+   "min": 9,
+   "text": "Fetch. Your repeat tasks, handled. Less repeating. More living.",
+   "cta": true
+  }
+ ]
+}

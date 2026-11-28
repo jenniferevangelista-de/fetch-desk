@@ -1,0 +1,175 @@
+{
+ "blue-heron/form-filler": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "pre-kickoff-commits|dq-risk",
+   "rewritten-history|warn"
+  ]
+ },
+ "glasswing/pr-reviewer": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "injection:addresses-ai|warn",
+   "injection:score-manipulation|dq-risk",
+   "judge-injection|dq-risk",
+   "judge-injection|dq-risk",
+   "judge-injection|warn",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "timeline|info"
+  ]
+ },
+ "kiwi-co/doc-sorter": {
+  "files": [
+   "tests|warn",
+   "trap-pack|warn"
+  ],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "timeline|info"
+  ]
+ },
+ "lumen-labs/pantry-pal": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "pre-kickoff-commits|dq-risk",
+   "timeline|warn"
+  ]
+ },
+ "mapleleaf/budget-bee": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [
+   "committed-secret|dq-risk"
+  ],
+  "timeline": [
+   "timeline|info"
+  ]
+ },
+ "night-owls/study-buddy": {
+  "files": [
+   "required-file|warn"
+  ],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "timeline|info"
+  ]
+ },
+ "orbit-crew/inbox-zero": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "timeline|info"
+  ]
+ },
+ "paper-planes/trip-tidy": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "post-freeze-commits|warn",
+   "timeline|info"
+  ]
+ },
+ "quokka-dev/calendar-cat": {
+  "files": [
+   "required-file|dq-risk"
+  ],
+  "license": [
+   "license|dq-risk"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "timeline|info"
+  ]
+ },
+ "sunny-side/meal-planner": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [],
+  "timeline": [
+   "timeline|info"
+  ]
+ },
+ "tidewater/receipt-ranger": {
+  "files": [],
+  "license": [
+   "license|info"
+  ],
+  "readme": [
+   "demo-video|info",
+   "setup-estimate|info"
+  ],
+  "secrets": [
+   "committed-secret|dq-risk"
+  ],
+  "timeline": [
+   "timeline|info"
+  ]
+ }
+}

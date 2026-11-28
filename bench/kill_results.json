@@ -1,0 +1,13 @@
+{
+ "measured_at": "2026-11-28T05:21:00.024Z",
+ "node": "v22.23.5",
+ "platform": "linux x64",
+ "runs": 20,
+ "halted": 20,
+ "cancelled_mid_call": 20,
+ "median_ms": 1.29,
+ "p95_ms": 1.47,
+ "max_ms": 1.47,
+ "what": "from `node cli.mjs stop` writing the request in another process to the shift halting mid tool call",
+ "source": "GitHub Actions, ci run 46111611216 (ubuntu-latest)"
+}
