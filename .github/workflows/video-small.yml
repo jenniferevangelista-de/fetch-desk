@@ -1,0 +1,50 @@
+name: video-small
+# A smaller copy of a finished demo video (HEVC, under 10 MB) for uploading through a browser.
+# Same picture and sound, checked with SSIM against the original.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run of the video workflow to copy"
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  small:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: demo-video
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: in
+      - name: Encode
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y ffmpeg >/dev/null
+          mkdir -p out
+          D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 in/fetch-demo.mp4)
+          # 9.3 MB in total: 128 kb/s for sound, the rest for picture.
+          VB=$(python3 -c "print(int(9.3e6 * 8 / $D / 1000 - 128 - 8))")
+          echo "duration $D s, video $VB kb/s"
+          ffmpeg -hide_banner -y -i in/fetch-demo.mp4 -c:v libx265 -preset slow -b:v ${VB}k -pix_fmt yuv420p \
+            -x265-params pass=1:log-level=error -an -f null /dev/null
+          ffmpeg -hide_banner -y -i in/fetch-demo.mp4 -c:v libx265 -preset slow -b:v ${VB}k -pix_fmt yuv420p \
+            -x265-params pass=2:log-level=error -tag:v hvc1 -c:a aac -b:a 128k -ar 48000 -movflags +faststart out/fetch-demo-upload.mp4
+          ls -la out
+          SIZE=$(stat -c %s out/fetch-demo-upload.mp4)
+          test "$SIZE" -lt 9900000
+      - name: Check
+        run: |
+          ffprobe -v error -show_entries format=duration,bit_rate:stream=codec_name,width,height,sample_rate,bit_rate -of compact out/fetch-demo-upload.mp4 | tee out/probe.txt
+          ffmpeg -hide_banner -i out/fetch-demo-upload.mp4 -i in/fetch-demo.mp4 -lavfi "[0:v][1:v]ssim" -f null - 2>&1 | grep -i "SSIM" | tee out/ssim.txt
+          for t in 20 75 120 150; do
+            ffmpeg -hide_banner -v error -y -ss $t -i out/fetch-demo-upload.mp4 -frames:v 1 out/small_$t.png
+            ffmpeg -hide_banner -v error -y -ss $t -i in/fetch-demo.mp4 -frames:v 1 out/orig_$t.png
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-video-small
+          path: out/
