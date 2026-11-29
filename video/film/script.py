@@ -1,0 +1,95 @@
+"""Narration and timeline for the Fetch film (paper style). Same two voices as the demo video (video/script.json):
+Jennifer opens and closes, Fetchy the pup tells the rest. Every number is from the README "In numbers" table.
+
+  python video/film/script.py <work-dir>   -> <work-dir>/voz/n*.mp3 and <work-dir>/timeline.json
+Needs <work-dir>/rec/meta.json from record.py: the two recorded scenes last as long as their real runs.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import edge_tts
+
+HERE = Path(__file__).resolve().parent
+WORK = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "work"
+VOICES = json.loads((HERE.parent / "script.json").read_text(encoding="utf-8"))["voices"]
+PARTNERS = json.loads((HERE / "partners.json").read_text(encoding="utf-8"))["partners"]
+OPEN_LEAD = 2.8          # the opening score and the logo before the first word
+
+TECH = "Under the hood: " + " ".join(p["say"] for p in PARTNERS) + " Zero dependencies, and forty five tests on every push."
+
+# scene id, who speaks, line, seconds after the line
+SCENES = [
+    ("open", "jenni", "Hi, I'm Jennifer Evangelista, and I built Fetch. My pup Fetchy will show you how it works.", 0.5),
+    ("intro", "pup", "Woof! I'm Fetchy. Fetching the same ball every day is my favorite job.", 0.6),
+    ("daily", "pup", "Every day, the same task. Ana orders the same basket for her cat. A judge checks the same rules in every repo.", 0.9),
+    ("agent", "pup", "Hand it to an AI agent, and it thinks it all through again, every time: about thirteen thousand tokens and fourteen "
+                     "seconds a case. And every repeat is one more chance to be tricked.", 1.0),
+    ("meet", "pup", "Meet Fetch. Teach it once, with the buttons you already use, and it compiles your example into a recipe. Plain code.", 0.7),
+    ("zero", "pup", "Now a repeat costs zero tokens and six hundredths of a millisecond. Same answer, every time.", 0.8),
+    ("ask", "pup", "Not sure where a value comes from? It asks you once, instead of guessing. And before going live, it replays thirty "
+                   "past cases. Twenty five match, and the other five come with a reason.", 0.8),
+    ("run", "pup", "Here's a real shift, with nobody at the keyboard. Routine cases run as code. A step that needs a decision waits for "
+                   "a person. And only a new kind of case goes to Claude, behind guards in code.", 0.8),
+    ("trap", "pup", "Messages that try to give orders to an AI are held for a person. Twenty out of twenty Trap Pack files, "
+                    "and zero actions on hostile content.", 0.7),
+    ("chaos", "pup", "If a service or the model goes down, that case waits for a person, nothing runs twice, and the shift goes on.", 0.7),
+    ("stop", "pup", "Need to stop everything? One button cancels the call in flight, in about a millisecond. And it stays stopped "
+                    "until a person says go.", 0.7),
+    ("safety", "pup", "Guardrails in code, a live monitor, a kill switch, and an audit trail you can verify and replay. And every reply "
+                      "the AI writes says it's an AI.", 0.7),
+    ("tech", "pup", TECH, 0.8),
+    ("results", "pup", "Zero tokens a repeat. One point three milliseconds to stop. Twenty out of twenty traps. And zero dollars to run.", 0.8),
+    ("peace", "pup", "Teach it once, then walk away. Ana gets her basket, the judge gets the checks, and I get my ball!", 1.0),
+    ("end", "jenni", "Fetch. Your repeat tasks, handled. Try it live at the link below: no install, no key.", 4.2),
+]
+
+
+async def speak(who: str, text: str, out: Path):
+    v = VOICES[who]
+    await edge_tts.Communicate(text, v["voice"], rate=v.get("rate", "+0%"), pitch=v.get("pitch", "+0Hz")).save(str(out))
+
+
+def duration(p: Path) -> float:
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
+                       capture_output=True, text=True, check=True)
+    return float(r.stdout.strip())
+
+
+def kw_at(line: str, voice_dur: float, word: str) -> float:
+    i = line.find(word)
+    return voice_dur * max(0, i) / len(line)
+
+
+async def main():
+    meta = json.loads((WORK / "rec" / "meta.json").read_text(encoding="utf-8"))
+    (WORK / "voz").mkdir(parents=True, exist_ok=True)
+    t, out = OPEN_LEAD, []
+    for i, (sid, who, line, extra) in enumerate(SCENES, 1):
+        f = WORK / "voz" / f"n{i:02d}.mp3"
+        await speak(who, line, f)
+        d = duration(f)
+        length = d + extra
+        if sid == "run":                                  # the whole real shift is shown, start to finish
+            length = max(length, meta["run"]["dur"] + 0.8)
+        if sid == "stop":                                 # the STOP click in the recording lands on "One button"
+            click_at = kw_at(line, d, "One button")
+            meta_stop = meta["stop"]
+            rec_from = click_at - meta_stop["click"]
+            length = max(length, rec_from + meta_stop["dur"] + 0.4)
+        out.append({"id": sid, "who": who, "line": line, "voice": f.name, "start": round(t, 2), "voice_dur": round(d, 2),
+                    "end": round(t + length, 2)})
+        t += length
+    tl = {"scenes": out, "duration": round(t + 0.2, 2), "open_lead": OPEN_LEAD}
+    (WORK / "timeline.json").write_text(json.dumps(tl, indent=2, ensure_ascii=False), encoding="utf-8")
+    for s in out:
+        print(f"{s['id']:8} {s['who']:5} {s['start']:7.2f} -> {s['end']:7.2f}  ({s['voice_dur']} s voice)")
+    print("total", tl["duration"], "s")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

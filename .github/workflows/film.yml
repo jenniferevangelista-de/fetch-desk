@@ -1,0 +1,63 @@
+name: film
+# The demo film in the hand-drawn paper style: two real unattended runs of the CLI seen through its live monitor,
+# drawn scenes with Fetchy the pup, narration, original opening score and "Funkorama" (Kevin MacLeod, CC BY 4.0).
+# Everything renders here in the cloud; the artifact has the mp4, review frames and a contact sheet for a person to check.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      FILM_FONTS: /tmp/filmfonts
+      FILM_WORK: /tmp/film
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Tests first: the film only says what passes"
+        run: |
+          node scripts/export_fixtures.mjs
+          node --test --test-reporter=tap tests/*.test.mjs > /tmp/tests.tap
+          grep -E "^# (tests|pass|fail)" /tmp/tests.tap
+          grep -qE "^# fail 0$" /tmp/tests.tap
+      - name: Tools
+        run: |
+          pip install edge-tts==7.3.1 playwright==1.49.1 numpy==2.1.3 pillow==11.0.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg fonts-dejavu-core >/dev/null
+      - name: "Fonts: Anton and Kalam (SIL OFL)"
+        run: |
+          mkdir -p /tmp/filmfonts
+          base=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fsSL --retry 3 -o /tmp/filmfonts/Anton-Regular.ttf "$base/anton/Anton-Regular.ttf"
+          curl -fsSL --retry 3 -o /tmp/filmfonts/Kalam-Bold.ttf "$base/kalam/Kalam-Bold.ttf"
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf /usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf /tmp/filmfonts/
+          ls -la /tmp/filmfonts
+      - name: "Record: a real unattended shift and a STOP press, through the live monitor"
+        run: python video/film/record.py /tmp/film
+      - name: Narration and timeline
+        run: python video/film/script.py /tmp/film
+      - name: "Sound: voices, music, tonal effects, noise check"
+        run: python video/film/audio.py
+      - name: Render
+        run: python video/film/render.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fetch-film
+          path: |
+            /tmp/film/fetch-film.mp4
+            /tmp/film/review/*.jpg
+            /tmp/film/sheet.jpg
+            /tmp/film/film.json
+            /tmp/film/noise_check.json
+            /tmp/film/timeline.json
+            /tmp/film/rec/meta.json
+            /tmp/film/rec/*.txt

@@ -1,0 +1,73 @@
+"""Render the Fetch film: frames in parallel, piped to ffmpeg with the mix; loudness -14 LUFS, AAC at 48 kHz.
+Then review frames and a contact sheet, so a person can look before anything is uploaded.
+
+  FILM_WORK=<work-dir> python video/film/render.py   -> <work-dir>/fetch-film.mp4, review/*.jpg, sheet.jpg
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from multiprocessing import Pool
+from pathlib import Path
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from film import DUR, FPS, H, W, WORK, S, render  # noqa: E402
+
+MAX_S = 174.0           # the brief allows 3:00; the film stays under 2:55
+
+
+def job(i): return render(i / FPS).tobytes()
+
+
+def main():
+    n = int(DUR * FPS); t0 = time.time()
+    raw = WORK / "_film_raw.mp4"
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                           "-i", str(WORK / "mix.wav"), "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                           "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-shortest", str(raw.with_suffix(".mkv"))], stdin=subprocess.PIPE)
+    with Pool(os.cpu_count() or 2) as p:
+        for b in p.imap(job, range(n), chunksize=8):
+            ff.stdin.write(b)
+    ff.stdin.close(); ff.wait()
+    speed = max(1.0, DUR / MAX_S)
+    out = WORK / "fetch-film.mp4"
+    vf = f"setpts=PTS/{speed:.4f}" if speed > 1 else "null"
+    af = (f"atempo={speed:.4f}," if speed > 1 else "") + "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw.with_suffix(".mkv")), "-filter_complex", f"[0:v]{vf}[v];[0:a]{af}[a]",
+                    "-map", "[v]", "-map", "[a]", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out)], check=True)
+    raw.with_suffix(".mkv").unlink()
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(out)],
+                               capture_output=True, text=True).stdout)
+    ar = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", str(out)],
+                        capture_output=True, text=True).stdout.strip()
+    print("film", round(dur, 2), "s, speed", round(speed, 3), "audio", ar, "Hz, rendered in", round(time.time() - t0), "s")
+    assert dur <= 175.5, "the film is longer than 2:55"
+
+    # review frames: Fetchy in three of them (hello, narrating from the corner, the end card)
+    rv = WORK / "review"; rv.mkdir(exist_ok=True)
+    picks = [("01-intro-fetchy", S("intro")["start"] + 2.0), ("02-problem", S("agent")["start"] + S("agent")["voice_dur"] * 0.55),
+             ("03-recipe", S("meet")["end"] - 0.6), ("04-real-run", S("run")["end"] - 0.6), ("05-stop", S("stop")["end"] - 1.0),
+             ("06-partners", S("tech")["end"] - 0.5), ("07-end-fetchy", S("end")["end"] - 1.2)]
+    files = []
+    for name, t in picks:
+        f = rv / f"{name}.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t / speed:.2f}", "-i", str(out), "-frames:v", "1", "-q:v", "3", str(f)], check=True)
+        files.append(f)
+    ims = [Image.open(f).resize((640, 360)) for f in files]
+    cols = 3; rows = (len(ims) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * 640, rows * 360), (255, 255, 255))
+    for i, im in enumerate(ims): sheet.paste(im, ((i % cols) * 640, (i // cols) * 360))
+    sheet.save(WORK / "sheet.jpg", quality=85)
+    (WORK / "film.json").write_text(json.dumps({"duration_s": round(dur, 2), "speed": round(speed, 3), "audio_hz": ar,
+                                               "frames": [f.name for f in files]}, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
