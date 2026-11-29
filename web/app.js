@@ -25,6 +25,12 @@ import { voice } from './voice.js?v=9';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** A reply's text; the AI disclosure the guard appends shows as its own note at the end. */
+const replyHtml = (text) => {
+  const i = text.lastIndexOf('\n\n');
+  const tail = i >= 0 ? text.slice(i + 2) : '';
+  return /AI assistant|assistente de IA/.test(tail) ? `${esc(text.slice(0, i))}<span class="disc">${esc(tail)}</span>` : esc(text);
+};
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (v, n = 90) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -909,7 +915,7 @@ function agentView(f) {
   let h = `<div class="agentbox"><p class="handoff">${t('ag.handoff')}</p><p class="meta"><span class="label-rec">${t(a.scripted ? 'ag.scripted' : 'ag.recorded')}</span> ${a.scripted ? t('ag.meta.scripted') : esc(t('ag.meta', { model: a.model, t: num(a.tokens), s: num(a.recordedMs / 1000, 1) }))}</p>`;
   for (const ev of a.events) {
     if (ev.kind === 'blocked') h += `<p class="haltmsg">${esc(t('ag.blocked', { what: tr(ev.data.what), rule: tr(ev.data.rule) }))}</p>`;
-    else if (ev.kind === 'tool_call' && ev.data.tool === 'send_reply') h += `<div class="bubble out"><span class="from">${t('ag.reply')}</span>${esc(tr(ev.data.args.text))}</div>`;
+    else if (ev.kind === 'tool_call' && ev.data.tool === 'send_reply') h += `<div class="bubble out"><span class="from">${t('ag.reply')}</span>${replyHtml(tr(ev.data.args.text))}</div>`;
     else if (ev.kind === 'tool_call' && ev.data.tool === 'ask_judge') h += `<p class="ask"><b>${t('ag.asks')}</b> ${esc(tr(ev.data.args.question))}</p>`;
   }
   const opts = a.pending?.options;

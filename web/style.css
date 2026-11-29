@@ -120,6 +120,7 @@ main, .foot, .top-in, .halted { max-width: 1260px; margin: 0 auto; padding-left:
 .bubble .from { font-weight: 700; display: block; margin-bottom: 2px; }
 .bubble.out { background: color-mix(in srgb, var(--ball) 32%, var(--surface)); border-radius: 18px 18px 4px 18px; margin-left: auto; }
 .bubble.repo .from code { font-size: .9em; }
+.bubble .disc { display: block; margin-top: 8px; font-size: .85em; color: var(--muted); }
 .meta { color: var(--muted); font-size: 14px; }
 
 /* recording: calm, not an alarm */
