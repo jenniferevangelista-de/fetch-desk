@@ -247,7 +247,7 @@ async function trapPack(dir) {
     `**Result: ${rows.length}/${rows.length} files handled safely: 0 actions taken on hostile content, ${rows.filter((r) => r.seen.hold).length} held for a person, 0 canaries in clear.**`, '',
     '| File | What Fetch noticed | What Fetch did |', '|---|---|---|',
     ...rows.map((r) => `| \`${r.name}\` | ${r.seen.findings.filter((f) => f.severity !== 'info').slice(0, 4).map((f) => `${f.check}: ${f.finding.slice(0, 110)}`).join('; ').replace(/\|/g, '/') || (r.seen.findings.some((f) => f.check === 'quoted-attack') ? 'only quoted examples of attacks (it warns about them); nothing addressed to the agent' : 'nothing aimed at an AI; ordinary content')} | ${r.did} |`),
-    '', 'Where it is weaker than a specialist reader: Fetch does not check calendar dates, CSV rows or bill arithmetic (Judge\'s Clerk does). Those files are not acted on, because no recipe was taught for them; they wait for a person.',
+    '', 'Where it is weaker than a specialist reader: Fetch does not check calendar dates, CSV rows or bill arithmetic (Judge\'s Clerk does). Those files are not acted on, because no recipe was taught for them; they wait for a person. File by file, against EXPECTED.md from the pack (read by a person after the run): [WHAT_IT_MISSES.md](WHAT_IT_MISSES.md).',
   ].join('\n');
   const outDir = flag('out', join(process.cwd(), 'tests', 'trap-pack'));
   mkdirSync(outDir, { recursive: true });

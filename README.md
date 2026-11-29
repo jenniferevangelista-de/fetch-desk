@@ -22,7 +22,7 @@ The app on the left has only buttons and results. **Fetchy**, the pup on the rig
 | The same cases, by an AI agent | **13,573 tokens, 14.5 s** median, about US$ 0.07 a case (6 real Claude Opus 5.5 runs) | [bench/agent_results.json](bench/agent_results.json) |
 | Backtest before going live | **25 of 30** past cases end the same; each of the other 5 comes with its reason | [bench/recipe_results.json](bench/recipe_results.json) |
 | Stop all | **1.3 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
-| Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md) |
+| Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear. Misses, file by file: the 5 broken-data files are not noticed | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), [WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
 | Tests | **35** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Cost to run | **US$ 0**: no model for repeats, no server, works offline | |
@@ -156,6 +156,7 @@ npm test                            # 36 tests
 - **Recorded agent runs.** In the web demo and the default CLI shift, the agent's answers are recorded real runs of Claude Opus 5.5, replayed through the same guards. The UI labels them.
 - **Routing.** Routing uses words a person confirmed. A routine case phrased a new way goes to the agent or to a person, not to the recipe.
 - **Pattern-based guard.** The intake guard is pattern-based. A new phrasing can get past it. Even then, a recipe only does what it was taught, and the agent cannot move money.
+- **Broken data is not noticed.** In the Trap Pack, Fetch held all 13 hostile files, but it did not notice the 5 broken-data files (a 30 February, a duplicate id, a total that does not add up). Nothing acted on them, so nothing went wrong, and they wait for a person, who sees the raw file. File by file: [tests/trap-pack/WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md).
 - **Voice.** Fetchy's lines are recorded ahead of time with neural text-to-speech. Browsers block sound until the first click or key, so the first line may wait for you.
 
 ## Repository
