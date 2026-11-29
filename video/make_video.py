@@ -8,6 +8,10 @@ Funkorama plays under the voices and ducks while they talk. Effects are tonal on
      Every number comes from bench/*.json, the test run and the Trap Pack results, never typed in.
   2. The pup, the ball, the pointing hand and the architecture diagram, drawn by the browser.
   3. Headed Chromium on a virtual display plays the demo on the timeline; ffmpeg records the screen.
+     The app runs both examples to the end, six steps each: teach, recipe, backtest, live, safety and
+     the result panel, then the big picture. The app's own Fetchy panel is hidden while recording,
+     because in the video Fetchy talks from the right column. The numbers he says about the results
+     are checked against the real page after the run: the build fails if they differ.
   4. Each final frame: the recording in its frame, plus title, number, pup and subtitles (Pillow).
      It opens on a title card (nothing starts cut), shows the judging criteria as five buttons,
      and ends on a closing card.
@@ -23,6 +27,7 @@ import json
 import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 import time
@@ -44,6 +49,14 @@ CX = (FX + FW + W) // 2                    # centre of the right column
 URL = "jenniferevangelista-de.github.io/fetch-desk"
 INK, INK2, LIME, WHITE, SOFT = (28, 39, 51), (40, 54, 69), (205, 235, 59), (255, 255, 255), (168, 184, 199)
 CREDIT_MUSIC = "Music: “Funkorama” by Kevin MacLeod (incompetech.com), licensed CC BY 4.0"
+LANG = os.environ.get("FETCH_LANG", "en")          # en (the submitted video) or pt (a version to watch)
+PT = LANG == "pt"
+
+
+def num(x, d=0):
+    """1,234.5 in English, 1.234,5 in Portuguese."""
+    s = f"{x:,.{d}f}"
+    return s.replace(",", "\x00").replace(".", ",").replace("\x00", ".") if PT else s
 
 
 def sh(*cmd, **kw):
@@ -73,24 +86,62 @@ TESTS = int(m.group(1)) if _tests.exists() and (m := re.search(r"^# pass (\d+)",
 _tp = re.search(r"Result: (\d+)/(\d+) files handled safely", (ROOT / "tests" / "trap-pack" / "RESULTS.md").read_text(encoding="utf-8"))
 TRAP = f"{_tp.group(1)}/{_tp.group(2)}" if _tp else None
 FILL = {
-    "recipe_big": f"{recipe_ms:.2f} ms",
-    "agent_tok_big": f"{int(agent['median_tokens']):,}",
-    "agent_tok_words": f"{int(agent['median_tokens']):,}",
-    "agent_s_words": f"{agent['median_ms'] / 1000:.1f}",
-    "kill_big": f"{killr['median_ms']:.1f} ms",
-    "kill_words": f"{killr['median_ms']:.1f} milliseconds",
+    "recipe_big": f"{num(recipe_ms, 2)} ms",
+    "agent_tok_big": num(int(agent['median_tokens'])),
+    "agent_tok_words": num(int(agent['median_tokens'])),
+    "agent_s_words": num(agent['median_ms'] / 1000, 1),
+    "kill_big": f"{num(killr['median_ms'], 1)} ms",
+    "kill_words": f"{num(killr['median_ms'], 1)} " + ("milissegundos" if PT else "milliseconds"),
     "bt_big": f"{bt_same}/{bt_all}",
-    "bt_words": f"{bt_same} of {bt_all}",
-    "tests_big": f"{TESTS} tests",
+    "bt_words": f"{bt_same} " + ("de" if PT else "of") + f" {bt_all}",
+    "tests_big": f"{TESTS} " + ("testes" if PT else "tests"),
     "tests_words": f"{TESTS}",
 }
+judge_ms = statistics.median(c["median_ms"] for c in rec["recipe_cases"] if c.get("recipe") == "pre-check")
+FILL.update({
+    "recipe_words": f"{num(recipe_ms, 2)} " + ("milissegundo" if PT else "milliseconds"),
+    "judge_big": f"{num(judge_ms, 1)} ms",
+    "judge_words": f"{num(judge_ms, 1)} " + ("milissegundo" if PT else "milliseconds"),
+})
+# What the app's result panels show after the run in this video (the same sample inbox every time).
+# Fetchy says these numbers; after recording, they are compared with fetchDemo.stats() on the real page.
+EXPECT = {"petshop": {"cases": 8, "alone": 4, "asked": 3, "agent": 1, "tokens": 7392, "handMin": 30},
+          "judge": {"cases": 5, "alone": 2, "asked": 2, "agent": 1, "tokens": 3245, "handMin": 60}}
+AGENT_TOK = int(agent["median_tokens"])
+
+
+def fewer(cases: int, tokens: int) -> int:
+    """Percent fewer tokens than an AI agent on every case, rounded like the app (Math.round)."""
+    return int(math.floor((1 - tokens / (cases * AGENT_TOK)) * 100 + 0.5))
+
+
+_p, _j = EXPECT["petshop"], EXPECT["judge"]
+_all_cases, _all_tok = _p["cases"] + _j["cases"], _p["tokens"] + _j["tokens"]
+FILL.update({
+    "pet_cases": str(_p["cases"]), "pet_alone": str(_p["alone"]), "pet_asked": str(_p["asked"]), "pet_agent": str(_p["agent"]),
+    "pet_less": str(fewer(_p["cases"], _p["tokens"])), "pet_min": str(_p["handMin"]),
+    "judge_cases": str(_j["cases"]), "judge_min": str(_j["handMin"]),
+    "all_cases": str(_all_cases), "all_less": str(fewer(_all_cases, _all_tok)),
+})
+assert _j["handMin"] == 60, "the judge's line says 'about an hour back'"
 assert TESTS, "run the tests first (the video only says what passes): FETCH_TESTS must point at their TAP output"
-raw_script = (ROOT / "video" / "script.json").read_text(encoding="utf-8")
+raw_script = (ROOT / "video" / ("script.pt.json" if PT else "script.json")).read_text(encoding="utf-8")
 for k, v in FILL.items():
     raw_script = raw_script.replace("{" + k + "}", v)
 SCRIPT = json.loads(raw_script)
 (OUT / "script.filled.json").write_text(json.dumps(SCRIPT, indent=1, ensure_ascii=False), encoding="utf-8")
 SCENES = SCRIPT["scenes"]
+UI, CUES = SCRIPT.get("ui", {}), SCRIPT.get("cues", {})
+
+
+def tr(key, default):
+    """On-screen text in the video's language (English is the default)."""
+    return UI.get(key, default)
+
+
+def cue(prefix):
+    """The same moment in the other language: the start of the matching sentence."""
+    return CUES.get(prefix, prefix)
 
 
 # ------------------------------------------------------------------ 1. narration, sentence timings, timeline
@@ -150,7 +201,7 @@ timeline, t = [], 0.0
 for i, sc in enumerate(SCENES):
     d = duration(OUT / f"seg{i}.mp3")
     lead = 0.9 if i == 0 else LEAD
-    length = max(sc.get("min", 0), lead + d + GAP)
+    length = max(sc.get("min", 0), lead + d + GAP) + sc.get("hold", 0)
     if i == len(SCENES) - 1:
         length = lead + d + 2.4                       # the closing card holds after the last word
     sents = [(t + lead + a, t + lead + b, s) for a, b, s in sentences(sc["text"], MARKS[i], d)]
@@ -160,7 +211,7 @@ for i, sc in enumerate(SCENES):
 TOTAL = round(t, 2)
 S = {s["id"]: s for s in timeline}
 print(f"timeline {TOTAL:.1f}s", [(s["id"], round(s["start"], 1)) for s in timeline])
-assert 120 <= TOTAL <= 178, f"video length out of range (Agentware max 3:00): {TOTAL:.1f}s"
+assert 120 <= TOTAL <= float(os.environ.get("FETCH_MAXLEN", "178")), f"video length out of range (Agentware max 3:00): {TOTAL:.1f}s"
 
 
 def sent_start(scene: str, k: int) -> float:
@@ -169,11 +220,16 @@ def sent_start(scene: str, k: int) -> float:
 
 INTRO_END = S["hello"]["start"]
 ENDCARD = S["outro"]["voice_at"]
-CLOSING = next(a for a, _, s in S["outro"]["sents"] if s.startswith("Less repeating"))
+CLOSING = next(a for a, _, s in S["outro"]["sents"] if s.startswith(cue("Less repeating")))
 # "Yes, you, judge!": a hand points at the viewer
-HAND = next(((a, b) for a, b, s in S["judge"]["sents"] if s.startswith("Yes, you")), None)
+HAND = next(((a, b) for a, b, s in S["judge"]["sents"] if s.startswith(cue("Yes, you"))), None)
+# "And you, judge?": it points again, then the time a judge gets back
+HAND2 = next(((a, b) for a, b, s in S["judge_res"]["sents"] if s.startswith(cue("And you, judge"))), None) if "judge_res" in S else None
+HANDS = [h for h in (HAND, HAND2) if h]
+# the intro: the ball is thrown and Fetchy catches it, on "Meet Fetch."
+CATCH = S["intro"]["sents"][3][0] + 0.55
 # the five judging criteria light up, each when Fetchy names it
-CRITERIA = [("Autonomy", "30%"), ("Usefulness", "25%"), ("Reliability", "20%"), ("Engineering", "15%"), ("Demo", "10%")]
+CRITERIA = [tuple(c) for c in tr("criteria", [("Autonomy", "30%"), ("Usefulness", "25%"), ("Reliability", "20%"), ("Engineering", "15%"), ("Demo", "10%")])]
 _cs = S["criteria"]
 CRIT_T = []
 for k, (label, _) in enumerate(CRITERIA):
@@ -186,14 +242,14 @@ FIRST_PUP = next(s["id"] for s in timeline if s["who"] == "pup")      # where Fe
 def at_sent(scene: str, prefix: str, off: float = 0.0) -> float:
     """When Fetchy starts the sentence that begins with `prefix` (seconds from the start of the video)."""
     sc = S[scene]
-    hit = next((a for a, _, s in sc["sents"] if s.startswith(prefix)), None)
+    hit = next((a for a, _, s in sc["sents"] if s.startswith(cue(prefix))), None)
     return (hit if hit is not None else sc["voice_at"]) + off
 
 
 # who does what, step by step: the owner teaches once, then Fetch learns, tests and works alone
 STEP_IDS = ["teach", "recipe", "backtest", "live"]
-TRACK_SHOP = ["You teach it once", "Fetch learned it", "Fetch tested it", "Fetch works alone"]
-TRACK_JUDGE = ["You show your checks once", "Fetch learned them", "It checks each repo alone"]
+TRACK_SHOP = tr("track_shop", ["You teach it once", "Fetch learned it", "Fetch tested it", "Fetch works alone"])
+TRACK_JUDGE = tr("track_judge", ["You show your checks once", "Fetch learned them", "It checks each repo alone"])
 JUDGE_T = [at_sent("judge", "Show it"), at_sent("judge", "Then it"), at_sent("judge", "Then it", 1.3)]
 
 # under the hood: one card per part of the engine, each pops when Fetchy names it
@@ -210,6 +266,9 @@ TECH = [  # (word Fetchy says, card title, what it does, proof)
     (None, "Kill switch", "stops recipes and agent mid-call", f"{killr['median_ms']:.1f} ms"),
     (None, "Audit trail", "every step, replay and verify", "hash-chained"),
 ]
+if "tech" in UI:                                        # the same ten parts, in the video's language
+    _fill = {"bt": f"{bt_same}/{bt_all}", "trap": TRAP or "", "tests": TESTS, "kill": f"{num(killr['median_ms'], 1)} ms"}
+    TECH = [(w, a, b, c.format(**_fill)) for w, a, b, c in UI["tech"]]
 TECH_T = []
 for word, *_ in TECH:
     when = None
@@ -241,37 +300,66 @@ for k in range(len(CAPS) - 1):                       # no flicker between subtit
         CAPS[k] = (CAPS[k][0], CAPS[k + 1][0], CAPS[k][2])
 
 # the transcript that goes in docs/VIDEO_TRANSCRIPT.md
-_tr = ["# Demo video transcript", "",
+_tr = [tr("transcript_h", "# Demo video transcript"), "", tr("transcript_p", None) or (
        "Two text-to-speech voices: Jennifer Evangelista (Ava) opens and closes; Fetchy the pup (Andrew) shows the demo. "
        "The picture is the real web demo, driven by a script in GitHub Actions (`.github/workflows/video.yml`), with nobody at "
-       "the keyboard. Numbers are filled in from `bench/*.json`, the test run and `tests/trap-pack/RESULTS.md`.", ""]
+       "the keyboard. Numbers are filled in from `bench/*.json`, the test run and `tests/trap-pack/RESULTS.md`."), ""]
 for s in timeline:
     _tr += [f"**{int(s['start'] // 60)}:{int(s['start'] % 60):02d}** {VOICES[s['who']]['name']}: {SCENES[s['i']]['text']}", ""]
-_tr += ["On screen with the criteria, as five buttons: " + ", ".join(f"{a} {b}" for a, b in CRITERIA) + ", each with its proof.", ""]
+_tr += [tr("transcript_crit", "On screen with the criteria, as five buttons: {list}, each with its proof.").format(
+    list=", ".join(f"{a} {b}" for a, b in CRITERIA)), ""]
 (OUT / "VIDEO_TRANSCRIPT.md").write_text(chr(10).join(_tr), encoding="utf-8")
 
 # ------------------------------------------------------------------ 2. what happens on screen, and when
 F = "window.fetchDemo"
 PRESS = f"await {F}.press()"
 # each action: seconds after the scene starts, or ("start of a sentence", seconds after it) so the screen follows the voice
+# Helpers the page gets before the app loads (see the recording below): wait for a condition, and keep a copy of
+# each example's numbers when its result panel shows, to compare with what Fetchy says.
+U = "window.__until"
+
+
+def focus_when(sel: str) -> str:
+    """A feed card appears only when the queue reaches it: try again for a few seconds."""
+    return f"(function f(n) {{ if (!{F}.focusEl('{sel}') && n > 0) setTimeout(() => f(n - 1), 120); }})(60)"
+
+
+def keep(k: str) -> str:
+    return f"window.__stats = window.__stats || {{}}; window.__stats.{k} = {F}.stats('{k}')"
+
+
+# The judge's whole lesson in one go, while Fetchy talks: teach (each click shows up), then the bottom button
+# for every next step (recipe, answers, backtest, turn on, live) until the inbox runs.
+JUDGE_RUN = (f"await {U}(() => {F}.state.scen === 'judge' && {F}.state.stage === 'teach' && !document.querySelector('#primary').disabled); "
+             f"await {F}.press(); "
+             f"for (let i = 0; i < 9 && !{F}.state.running && !{F}.per.judge.ran; i++) {{ "
+             f"await {U}(() => !document.querySelector('#primary').disabled, 4000); document.querySelector('#primary').click(); "
+             f"await new Promise((r) => setTimeout(r, 560)); }}")
 ACTS = {
-    "hello": [(0.4, "document.querySelector('#again').click()")],
-    "story": [(("Every month", 1.2), f"{F}.per.petshop.lesson = 0; {F}.go('teach', {{ scroll: true }})")],
-    "teach": [(0.3, PRESS)],
-    "recipe": [(0.2, PRESS), (5.4, PRESS)],
+    # hello and shop: the page opens on its first screen, "Fetch is your autonomous agent for any task you repeat"
+    "teach": [(0.4, f"{F}.scrollToFlow()"), (("Step one", 0.0), PRESS)],
+    "recipe": [(0.2, f"await {U}(() => {F}.state.recording == null); {PRESS}"), (("Unsure", 0.2), PRESS)],
     "backtest": [(0.2, PRESS), (1.9, PRESS), (("The sixth", 0.0), f"{F}.focusEl('.bt-table tr.different') || {F}.focusEl('.bt-table')")],
-    "live": [(0.2, PRESS), (1.7, f"{F}.go('live'); {F}.runQueue()"), (("Ana's basket", 0.0), f"(function f(n) {{ if (!{F}.focusEl('#f-M5') && n > 0) setTimeout(() => f(n - 1), 120); }})(50)"),  # her card appears when the queue reaches it
+    "live": [(0.2, PRESS), (1.7, f"{F}.go('live', {{ scroll: true }}); {F}.runQueue()"), (("Ana's basket", 0.0), focus_when('#f-M5')),
              (("A fifty-nine", 0.0), f"{F}.focusEl('#f-M4')"), (("One click", 0.0), f"await {F}.act('M4', 'approve')")],
-    "why": [(0.2, "scrollTo({ top: document.querySelector('#why').getBoundingClientRect().top + scrollY - 84, behavior: 'smooth' })")],
-    "new": [(0.2, f"{F}.go('live'); setTimeout(() => {F}.focusEl('#f-M8'), 200)"),
+    "new": [(0.2, f"{F}.focusEl('#f-M8')"),
             (("A customer", 0.0), f"{F}.focusEl('#f-M7 .agentbox') || {F}.focusEl('#f-M7')"),
             (("You decide", 0.0), f"await {F}.choose('M7', 'A')")],
-    "judge": [(0.3, f"await {F}.setScen('judge'); {F}.scrollToFlow()"), (("Then it", 0.0), f"{F}.go('live'); {F}.runQueue()"),
-              (("Then it", 3.6), f"{F}.focusEl('#f-S2')"), (("Fetch checks", -0.6), f"{F}.focusEl('#f-S2 .jcard') || {F}.focusEl('#f-S2')")],
-    "safety": [(0.2, f"{F}.go('safety', {{ scroll: true }})"), (0.9, f"{F}.focusEl('.demos')"), (1.6, f"await {F}.stopDemo()"),
-               (("And every step", 0.0), f"{F}.resume(); {F}.verifyNow()"), (("And every step", 2.0), f"{F}.tamperNow()")],
-    # behind the criteria card: back to the pet shop's front page, so the closing card fades over it
-    "criteria": [(0.6, f"await {F}.setScen('petshop'); scrollTo({{ top: 0 }}); setTimeout(() => document.querySelector('#again').click(), 400)")],
+    # step 5: the bottom button opens Safety; Stop all freezes a case mid-call; the audit chain is checked, then edited
+    "safety": [(0.2, PRESS), (1.3, f"{F}.focusEl('.demos')"), (1.9, f"await {F}.stopDemo()"),
+               (("And every step", 0.0), f"{F}.resume({{ quiet: true }}); {F}.verifyNow()"), (("And every step", 2.0), f"{F}.tamperNow()")],
+    # step 6: the result panel (tiles count up, bars fill, a little celebration)
+    "result": [(0.2, PRESS), (("That's", 0.0), f"{F}.focusEl('.cmps')"), (("That's", 0.2), keep("petshop"))],
+    # "Yes: a hackathon judge": the same six steps for a totally different job
+    "judge": [(0.2, PRESS), (1.4, JUDGE_RUN), (("Then it", 3.0), focus_when('#f-S2'))],
+    "judge_res": [((f"{EXPECT['judge']['cases']} submissions", -0.3),
+                   f"await {U}(() => !{F}.state.running && {F}.per.judge.ran); {F}.go('safety'); {F}.verifyNow(); "
+                   f"{F}.go('result', {{ scroll: true }}); {keep('judge')}")],
+    # the big picture: both examples together, then "it works for any task you repeat"
+    "final": [(0.2, PRESS), (("And it works", 0.0), f"{F}.focusEl('.anytask')")],
+    "tech": [(0.4, f"{F}.focusEl('.pipe')")],
+    # behind the criteria card: Start again, back to the first screen, so the closing card fades over it
+    "criteria": [(0.6, PRESS)],
 }
 
 
@@ -279,8 +367,10 @@ def act_time(scene: str, a) -> float:
     return at_sent(scene, a[0], a[1]) - S[scene]["start"] if isinstance(a, tuple) else a
 
 
-CLICKS = [S[k]["start"] + act_time(k, at) + (0.9 if js.startswith(PRESS) else 0.05) for k, acts in ACTS.items() for at, js in acts
-          if js.startswith(PRESS) or (".click()" in js and k != "criteria") or ".act(" in js or ".choose(" in js]
+CLICKS = [S[k]["start"] + act_time(k, at) + (0.9 if "press()" in js else 0.05)
+          for k, acts in ACTS.items() for at, js in acts
+          if k not in ("tech", "criteria", "judge") and ("press()" in js or ".act(" in js or ".choose(" in js)]
+CLICKS.append(S["judge"]["start"] + 0.2 + 0.9)          # "Yes: a hackathon judge" is pressed
 
 # ------------------------------------------------------------------ 3. record the app, and draw the pup and the ball
 PUP = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 150" width="{w}" height="{h}">
@@ -311,13 +401,18 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=PREVIEW, ignore_default_args=["--enable-automation"], **({"channel": "msedge"} if PREVIEW and os.name == "nt" else {}),
                                  args=["--window-position=0,0", f"--window-size={VW},{VH + 200}", "--no-first-run",
                                        "--disable-infobars", "--hide-scrollbars"])
-    ctx = browser.new_context(no_viewport=True, color_scheme="light", locale="en-US")
+    ctx = browser.new_context(no_viewport=True, color_scheme="light", locale="pt-BR" if PT else "en-US")
     art = ctx.new_page()
     sprites = {}
     for k in range(4):
         for blink in (0, 1):
             art.set_content(f"<body style='margin:0;background:transparent'>{PUP.format(w=352, h=330, eye=0.9 if blink else 5.5, mouth=mouth(k))}</body>")
             sprites[(k, blink)] = Image.open(io.BytesIO(art.locator("svg").screenshot(omit_background=True))).convert("RGBA")
+    assert '\n<circle cx="132"' in PUP
+    pup_nb = PUP.split(chr(10) + '<circle cx="132"')[0] + "</svg>"   # Fetchy without his own ball: in the intro he catches it
+    for k in (0, 2):
+        art.set_content("<body style='margin:0;background:transparent'>" + pup_nb.format(w=420, h=394, eye=5.5, mouth=mouth(k)) + "</body>")
+        sprites[("nb", k)] = Image.open(io.BytesIO(art.locator("svg").screenshot(omit_background=True))).convert("RGBA")
     for w in (150, 230):
         art.set_content(f"<body style='margin:0;background:transparent'>{BALL.format(w=w)}</body>")
         sprites[("ball", w)] = Image.open(io.BytesIO(art.locator("svg").screenshot(omit_background=True))).convert("RGBA")
@@ -334,6 +429,8 @@ with sync_playwright() as pw:
     hand_im = Image.open(io.BytesIO(art.locator("#h").screenshot(omit_background=True))).convert("RGBA")
     sprites["hand"] = hand_im.crop(hand_im.getbbox() or (0, 0, hand_im.width, hand_im.height))
     arch_svg = (ROOT / "docs" / "architecture.svg").read_text(encoding="utf-8").replace("<svg ", "<svg width='1200' height='525' ", 1)
+    for en, other in SCRIPT.get("arch", {}).items():  # its labels in the video's language
+        arch_svg = re.sub(r"(<text[^>]*>)" + re.escape(en) + r"(</text>)", lambda m: m.group(1) + other + m.group(2), arch_svg)
     art.set_content(f"<body style='margin:0;background:#fff'>{arch_svg}</body>")
     sprites["arch"] = Image.open(io.BytesIO(art.locator("svg").screenshot())).convert("RGBA")
     art.close()
@@ -351,8 +448,14 @@ with sync_playwright() as pw:
         wid = cdp.send("Browser.getWindowForTarget")["windowId"]
         cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"left": 0, "top": 0, "width": VW, "height": VH + ui}})
         time.sleep(0.5)
-        page.goto("http://127.0.0.1:8811/?lang=en")
+        # The app's own voice stays off (the video has its own), and two helpers for the timeline above.
+        page.add_init_script("try { localStorage.setItem('fetch-voice', 'off'); } catch (e) {}"
+                             "window.__until = async (fn, max = 20000) => { const t0 = Date.now();"
+                             " while (!fn() && Date.now() - t0 < max) await new Promise((r) => setTimeout(r, 80)); };")
+        page.goto(f"http://127.0.0.1:8811/?lang={LANG}")
         page.wait_for_selector("#primary")
+        # In the video Fetchy talks from the right column, so the app's own Fetchy panel is hidden and the app is wider.
+        page.add_style_tag(content=".guide { display: none !important; } .room { grid-template-columns: minmax(0, 1fr) !important; }")
         page.wait_for_timeout(2500)
         print("viewport", page.evaluate("[innerWidth, innerHeight]"))
         grab = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-draw_mouse", "0", "-framerate", str(FPS),
@@ -375,6 +478,13 @@ with sync_playwright() as pw:
             run(js)
         at(TOTAL + 0.8)
         grab.communicate(b"q", timeout=60)
+        # Fetchy said these numbers: they must be what the result panels showed
+        got = page.evaluate("window.__stats || {}")
+        print("result panels:", json.dumps(got))
+        for k, want in EXPECT.items():
+            have = {f: got.get(k, {}).get(f) for f in want}
+            if have != want:
+                console.append(f"MISMATCH {k}: narration {want}, page {have}")
         for p in procs:
             p.terminate()
         LEAD_S = T0 - GRAB0
@@ -382,6 +492,7 @@ with sync_playwright() as pw:
     browser.close()
 (OUT / "console.txt").write_text(chr(10).join(console), encoding="utf-8")
 print("console problems:", len(console))
+assert not [c for c in console if c.startswith("MISMATCH")], "Fetchy's numbers differ from the result panels: see console.txt"
 
 
 # ------------------------------------------------------------------ 4. the frame around the recording
@@ -556,7 +667,7 @@ def column(im, d, t, s):
         a = ease((dt - 0.3) / 0.45)
         ny = 880 + int(26 * (1 - a))
         d.text((CX, ny), VOICES["jenni"]["name"], font=font("display", 44), fill=WHITE, anchor="mm")
-        d.text((CX, ny + 54), "created Fetch", font=font("regular", 32), fill=SOFT, anchor="mm")
+        d.text((CX, ny + 54), tr("created", "created Fetch"), font=font("regular", 32), fill=SOFT, anchor="mm")
         return
     drop = int(400 * (1 - ease(dt / 0.55))) if s["id"] == FIRST_PUP else 0     # Fetchy jumps in
     pup(im, t, CX, H - 26 + drop)
@@ -576,10 +687,11 @@ def ease_back(p):
 
 def hand(im, t):
     """'Yes, you, judge!': a big hand pops out of the demo and points at the viewer."""
-    if not HAND or not (HAND[0] <= t < HAND[1] + 0.7):
+    cur = next(((a, b) for a, b in HANDS if a <= t < b + 0.7), None)
+    if not cur:
         return
-    p = t - HAND[0]
-    out = 1 - ease((t - (HAND[1] + 0.4)) / 0.3)
+    p = t - cur[0]
+    out = 1 - ease((t - (cur[1] + 0.4)) / 0.3)
     im.alpha_composite(Image.new("RGBA", (FW, FH), INK + (int(120 * out),)), (FX, FY))
     s = 0.55 + 0.45 * ease_back(p / 0.4)
     if p > 0.4:                                        # two little pokes
@@ -593,14 +705,16 @@ def hand(im, t):
 
 
 CARD_BG, CARD_LINE, MUTED = (247, 249, 252), (226, 232, 240), (92, 106, 122)
-PROOF = [
+PROOF = [tuple(x) for x in tr("proof", [
     ("1 example", "then it runs alone, from message to result: 0 tokens, nobody at the keyboard"),
     ("2 real jobs", "a pet shop's week of orders and a judge's repo checks, both in the live demo"),
     (f"{bt_same}/{bt_all}", "past cases matched before going live" + (f"; Trap Pack {TRAP} handled safely" if TRAP else "")
      + ". Unsure? It asks, or stops clean."),
     (None, (f"{TESTS} tests pass on every push. " if TESTS else "Tests run on every push. ") + "README, AGENT.md and SAFETY.md in the repo."),
     ("Live", f"{URL}: a real run, right in your browser"),
-]
+])]
+_pf = {"bt": f"{bt_same}/{bt_all}", "trap": TRAP or "", "tests": TESTS, "url": URL}
+PROOF = [(b.format(**_pf) if b else b, s.format(**_pf)) for b, s in PROOF]
 
 
 def criteria_card(im, t):
@@ -612,8 +726,8 @@ def criteria_card(im, t):
     card = Image.new("RGBA", (FW, FH), (0, 0, 0, 0))
     d = ImageDraw.Draw(card)
     d.rounded_rectangle((0, 0, FW, FH), 16, fill=CARD_BG + (255,))
-    d.text((64, 46), "How Fetch meets the judging criteria", font=font("display", 52), fill=INK, anchor="lt")
-    d.text((64, 114), "The Agentware rubric, weight by weight", font=font("regular", 28), fill=MUTED, anchor="lt")
+    d.text((64, 46), tr("crit_h", "How Fetch meets the judging criteria"), font=font("display", 52), fill=INK, anchor="lt")
+    d.text((64, 114), tr("crit_sub", "The Agentware rubric, weight by weight"), font=font("regular", 28), fill=MUTED, anchor="lt")
     x0, gap, bh, by = 64, 18, 104, 168
     bw = (FW - 2 * x0 - 4 * gap) / 5
     lit = [t >= c for c in CRIT_T]
@@ -643,7 +757,10 @@ def criteria_card(im, t):
             d.text((px + pw / 2, py + 12 + ai.height + 14 + oy), small, font=font("bold", 30), fill=INK, anchor="mt")
         else:
             cy = py + ph / 2 - 40 + oy
-            d.text((px + pw / 2, cy - 40), big, font=font("display", 150), fill=INK, anchor="mm")
+            fbig = font("display", 150)
+            if d.textlength(big, font=fbig) > pw - 80:     # a longer word in the other language: smaller, never cut
+                fbig = font("display", int(150 * (pw - 80) / d.textlength(big, font=fbig)))
+            d.text((px + pw / 2, cy - 40), big, font=fbig, fill=INK, anchor="mm")
             d.rounded_rectangle((px + pw / 2 - 110, cy + 48, px + pw / 2 + 110, cy + 60), 6, fill=LIME)
             fs = font("regular", 36)
             fy = cy + 92
@@ -664,8 +781,8 @@ def tech_card(im, t):
     card = Image.new("RGBA", (FW, FH), (0, 0, 0, 0))
     d = ImageDraw.Draw(card)
     d.rounded_rectangle((0, 0, FW, FH), 16, fill=CARD_BG + (255,))
-    d.text((64, 46), "Under the hood", font=font("display", 52), fill=INK, anchor="lt")
-    d.text((64, 114), "Every part of Fetch is plain code you can read: src/core, mcp, tests", font=font("regular", 28), fill=MUTED, anchor="lt")
+    d.text((64, 46), tr("tech_h", "Under the hood"), font=font("display", 52), fill=INK, anchor="lt")
+    d.text((64, 114), tr("tech_sub", "Every part of Fetch is plain code you can read: src/core, mcp, tests"), font=font("regular", 28), fill=MUTED, anchor="lt")
     x0, y0, gap = 64, 176, 20
     cw = (FW - 2 * x0 - 4 * gap) / 5
     ch = (FH - y0 - 40 - gap) / 2
@@ -681,18 +798,112 @@ def tech_card(im, t):
         d.rounded_rectangle((bx, by, bx + w, by + 12), 6, fill=LIME)
         if p < 0.85:
             continue
-        d.text((cx, by + 62), title, font=font("bold", 31), fill=INK, anchor="mm")
+        ft = font("bold", 31)
+        if d.textlength(title, font=ft) > w - 28:         # a long title shrinks to fit its card
+            ft = font("bold", int(31 * (w - 28) / d.textlength(title, font=ft)))
+        d.text((cx, by + 62), title, font=ft, fill=INK, anchor="mm")
         fy = by + 104
         for ln in wrap(d, what, font("regular", 24), w - 36):
             d.text((cx, fy), ln, font=font("regular", 24), fill=(60, 74, 90), anchor="mm")
             fy += 31
         fp = font("bold", 22)
+        if d.textlength(proof, font=fp) + 30 > w - 16:
+            fp = font("bold", int(22 * (w - 46) / d.textlength(proof, font=fp)))
         pw = d.textlength(proof, font=fp) + 30
         d.rounded_rectangle((cx - pw / 2, by + h - 62, cx + pw / 2, by + h - 26), 18, fill=(236, 247, 190))
         d.text((cx, by + h - 44), proof, font=fp, fill=(52, 70, 14), anchor="mm")
     if vis < 1:
         card.putalpha(card.split()[3].point(lambda v: int(v * vis)))
     im.alpha_composite(card, (FX, FY + int(24 * (1 - vis))))
+
+
+_sv = {"agent_s": num(agent["median_ms"] / 1000, 1), "agent_tok": num(int(agent["median_tokens"])), "recipe": num(recipe_ms, 2),
+       "judge": num(judge_ms, 1), "judge40": num(40 * judge_ms, 1)}
+SAVE_CARDS = []
+if "save" in S:
+    SAVE_CARDS.append({
+        "sid": "save", "t0": S["save"]["start"] + 0.3,
+        "h": tr("save_h", "Ana's basket, 12 times a year"),
+        "sub": tr("save_sub", "The same task, three ways. By hand is our estimate; the other two are measured on the same cases."),
+        "cols": [[x.format(**_sv) for x in c] for c in tr("save_cols", [
+            ["By hand", "5 min", "each time", "12 a year: about 1 hour", "estimate"],
+            ["AI agent", "{agent_s} s", "each time", "{agent_tok} tokens per case", "measured"],
+            ["Fetch", "{recipe} ms", "each time", "0 tokens, plain code", "measured"]])],
+        "col_t": [at_sent("save", p) for p in ("By hand", "An AI agent", "Fetch:")],
+        "strip": tr("save_strip", "Ana gets her basket right away, without waiting for you."),
+        "strip_t": at_sent("save", "And Ana")})
+if "judge_save" in S:
+    SAVE_CARDS.append({
+        "sid": "judge_save", "t0": (HAND2[1] + 0.05) if HAND2 else S["judge_save"]["start"] + 0.3,
+        "h": tr("jsave_h", "Pre-checking one submission"),
+        "sub": tr("jsave_sub", "8 steps: licence, commit dates, required files, leaked keys, hidden notes to AI judges, the card."),
+        "cols": [[x.format(**_sv) for x in c] for c in tr("jsave_cols", [
+            ["By hand", "15 min", "per repo", "40 repos: 10 hours", "estimate"],
+            ["With Fetch", "{judge} ms", "per repo", "40 repos: {judge40} ms, 0 tokens", "measured"]])],
+        "col_t": [at_sent("judge_save", p) for p in ("By hand", "With Fetch")],
+        "strip": tr("jsave_strip", "Fetch writes the fact card. The score is still yours."),
+        "strip_t": at_sent("judge_save", "Fetch checks facts")})
+for c in SAVE_CARDS:                                   # every moment must come from its own sentence
+    assert len(set(c["col_t"] + [c["strip_t"]])) == len(c["col_t"]) + 1, f"a sentence was not found in {c['sid']}"
+    print("card", c["sid"], round(c["t0"], 1), [round(x, 1) for x in c["col_t"]], round(c["strip_t"], 1))
+
+
+def savings_card(im, t):
+    """Before and after: the same task by hand, by an AI agent and by Fetch. Each column lights up when Fetchy says it."""
+    for c in SAVE_CARDS:
+        a0, a1 = c["t0"], S[c["sid"]]["end"] - 0.05
+        if not (a0 <= t < a1):
+            continue
+        vis = ease((t - a0) / 0.35) * (1 - ease((t - (a1 - 0.35)) / 0.35))
+        card = Image.new("RGBA", (FW, FH), (0, 0, 0, 0))
+        d = ImageDraw.Draw(card)
+        d.rounded_rectangle((0, 0, FW, FH), 16, fill=CARD_BG + (255,))
+        d.text((64, 46), c["h"], font=font("display", 52), fill=INK, anchor="lt")
+        fs = font("regular", 28)
+        for k, ln in enumerate(wrap(d, c["sub"], fs, FW - 128)[:2]):
+            d.text((64, 108 + 38 * k), ln, font=fs, fill=MUTED, anchor="la")
+        n = len(c["cols"])
+        x0, gap, top, bot = 64, 32, 200, FH - 150
+        cw = (FW - 2 * x0 - (n - 1) * gap) / n
+        for k, (label, big, l1, l2, tag) in enumerate(c["cols"]):
+            bx = x0 + k * (cw + gap)
+            on = t >= c["col_t"][k]
+            win = k == n - 1
+            p = ease((t - c["col_t"][k]) / 0.35) if on else 0.0
+            fill = (LIME if win else WHITE) if on else (236, 240, 245)
+            d.rounded_rectangle((bx, top, bx + cw, bot), 28, fill=fill + (255,), outline=INK if (on and win) else CARD_LINE,
+                                width=4 if (on and win) else 2)
+            cxk = bx + cw / 2
+            d.text((cxk, top + 52), label, font=font("bold", 36), fill=INK if on else MUTED, anchor="mm")
+            if not on:
+                continue
+            fb = font("display", 120)
+            if d.textlength(big, font=fb) > cw - 48:
+                fb = font("display", int(120 * (cw - 48) / d.textlength(big, font=fb)))
+            yb = top + 172 + int(24 * (1 - p))
+            d.text((cxk, yb), big, font=fb, fill=INK, anchor="mm")
+            d.text((cxk, yb + 92), l1, font=font("regular", 30), fill=(60, 74, 90), anchor="mm")
+            for j, ln in enumerate(wrap(d, l2, font("bold", 30), cw - 48)):
+                d.text((cxk, yb + 142 + 38 * j), ln, font=font("bold", 30), fill=INK, anchor="mm")
+            ft = font("bold", 22)
+            tw = d.textlength(tag, font=ft) + 34
+            est = k == 0
+            d.rounded_rectangle((cxk - tw / 2, bot - 62, cxk + tw / 2, bot - 24), 19,
+                                fill=(255, 232, 204) if est else (WHITE if win else (236, 247, 190)))
+            d.text((cxk, bot - 43), tag, font=ft, fill=(128, 72, 16) if est else (52, 70, 14), anchor="mm")
+        if t >= c["strip_t"]:
+            q = ease((t - c["strip_t"]) / 0.3)
+            sy = FH - 118 + int(16 * (1 - q))
+            d.rounded_rectangle((x0, sy, FW - x0, sy + 84), 42, fill=INK + (255,))
+            fst = font("bold", 34)
+            tw = d.textlength(c["strip"], font=fst)
+            cx0 = FW / 2 - (tw + 64) / 2
+            d.ellipse((cx0, sy + 22, cx0 + 40, sy + 62), fill=LIME)
+            d.line([(cx0 + 11, sy + 43), (cx0 + 18, sy + 50), (cx0 + 30, sy + 35)], fill=INK, width=5, joint="curve")
+            d.text((cx0 + 64, sy + 42), c["strip"], font=fst, fill=WHITE, anchor="lm")
+        if vis < 1:
+            card.putalpha(card.split()[3].point(lambda v: int(v * vis)))
+        im.alpha_composite(card, (FX, FY + int(24 * (1 - vis))))
 
 
 def intro_card(t):
@@ -704,28 +915,47 @@ def intro_card(t):
     if t < s3:
         big = font("display", 104 if t < s1 else 70)
         y = 400 if t < s1 else 230
-        d.text((W / 2, y + 30 * (1 - a)), "Tired of repetitive tasks?", font=big, fill=WHITE, anchor="mm")
+        d.text((W / 2, y + 30 * (1 - a)), tr("intro_q", "Tired of repetitive tasks?"), font=big, fill=WHITE, anchor="mm")
     if s1 <= t < s3:
         p = min(1.0, (t - s1) / max(0.5, s2 - s1 - 0.2))
         n = int(13573 * int(1 + 73 * p ** 2.2))
-        d.text((W / 2, 470), f"{n:,}", font=font("display", 170), fill=LIME, anchor="mm")
-        d.text((W / 2, 600), "tokens burned by an AI agent", font=font("bold", 44), fill=WHITE, anchor="mm")
-        d.text((W / 2, 660), f"{int(agent['median_tokens']):,} per case (measured), every single repeat", font=font("regular", 32), fill=SOFT, anchor="mm")
+        d.text((W / 2, 470), num(n), font=font("display", 170), fill=LIME, anchor="mm")
+        d.text((W / 2, 600), tr("intro_burned", "tokens burned by an AI agent"), font=font("bold", 44), fill=WHITE, anchor="mm")
+        d.text((W / 2, 660), tr("intro_per_case", "{tok} per case (measured), every single repeat").format(tok=num(int(agent['median_tokens']))), font=font("regular", 32), fill=SOFT, anchor="mm")
         if t >= s2:
             q = ease((t - s2) / 0.35)
-            w = d.textlength(f"{n:,}", font=font("display", 170))
+            w = d.textlength(num(n), font=font("display", 170))
             d.line((W / 2 - w / 2 - 20, 478, W / 2 - w / 2 - 20 + (w + 40) * q, 470), fill=(214, 72, 62), width=14)
-            d.text((W / 2, 820), "Your problems are over.", font=font("display", 76), fill=WHITE, anchor="mm")
-    if t >= s3:
-        q = ease((t - s3) / 0.4)
-        ball = sprites[("ball", 230)]
+            d.text((W / 2, 820), tr("intro_over", "Your problems are over."), font=font("display", 76), fill=WHITE, anchor="mm")
+    if t >= s3 - 0.35:                                 # fetch! the ball is thrown, Fetchy jumps up and catches it
         f = font("display", 220)
         tw = d.textlength("Fetch", font=f)
-        x0 = W / 2 - (ball.width + 40 + tw) / 2
-        y = 420 + 40 * (1 - q)
-        im.alpha_composite(ball, (int(x0), int(y - ball.height / 2)))
-        d.text((x0 + ball.width + 40, y), "Fetch", font=f, fill=WHITE, anchor="lm")
-        d.text((W / 2, 640 + 20 * (1 - q)), "Your repeat tasks, handled.", font=font("display", 64), fill=LIME, anchor="mm")
+        sp = sprites[("nb", 2)]
+        x0 = W / 2 - (sp.width + 30 + tw) / 2
+        top = 420 - 184                                # his face is centred on the name's line
+        pcx = x0 + sp.width / 2
+        mx, my = pcx, top + 270                        # where the ball sits in his mouth
+        jp = (t - (CATCH - 0.7)) / 0.7
+        dy = 760 * (1 - ease_back(jp)) if jp < 1 else 0.0
+        if jp > 0:
+            im.alpha_composite(sp, (int(pcx - sp.width / 2), int(top + dy)))
+        bp = (t - (s3 - 0.35)) / (CATCH - (s3 - 0.35))
+        ball = sprites[("ball", 150)]
+        if bp < 1:
+            size = int(84 - 16 * bp)
+            bx = -80 + (mx + 80) * bp
+            by = 650 + (my - 650) * bp - 420 * 4 * bp * (1 - bp)
+            bb = ball.resize((size, size), Image.LANCZOS).rotate(-600 * bp, resample=Image.BICUBIC)
+            im.alpha_composite(bb, (int(bx - size / 2), int(by - size / 2)))
+        else:
+            bb = ball.resize((68, 68), Image.LANCZOS)
+            im.alpha_composite(bb, (int(mx - 34), int(my - 34 + dy)))
+        if t >= CATCH:
+            q = ease((t - CATCH) / 0.35)
+            d.text((x0 + sp.width + 30 + 40 * (1 - q), 420), "Fetch", font=f, fill=WHITE, anchor="lm")
+        if t >= CATCH + 0.2:
+            q = ease((t - CATCH - 0.2) / 0.4)
+            d.text((W / 2, 700 + 20 * (1 - q)), tr("slogan", "Your repeat tasks, handled."), font=font("display", 64), fill=LIME, anchor="mm")
     caption(d, t)
     return im
 
@@ -739,18 +969,18 @@ def end_card(t):
     x0 = W / 2 - (ball.width + 32 + tw) / 2
     im.alpha_composite(ball, (int(x0), int(210 - ball.height / 2)))
     d.text((x0 + ball.width + 32, 210), "Fetch", font=f, fill=WHITE, anchor="lm")
-    d.text((W / 2, 350), "Your repeat tasks, handled.", font=font("display", 58), fill=WHITE, anchor="mm")
+    d.text((W / 2, 350), tr("slogan", "Your repeat tasks, handled."), font=font("display", 58), fill=WHITE, anchor="mm")
     fu = font("bold", 40)
     uw = d.textlength(URL, font=fu)
     d.rounded_rectangle((W / 2 - uw / 2 - 40, 425, W / 2 + uw / 2 + 40, 505), 40, fill=LIME)
     d.text((W / 2, 465), URL, font=fu, fill=INK, anchor="mm")
-    d.text((W / 2, 545), "Try it live: runs in your browser, no sign-up, 0 tokens per repeat.", font=font("regular", 32), fill=SOFT, anchor="mm")
+    d.text((W / 2, 545), tr("try_live", "Try it live: runs in your browser, no sign-up, 0 tokens per repeat."), font=font("regular", 32), fill=SOFT, anchor="mm")
     if t >= CLOSING:
         q = ease((t - CLOSING) / 0.4)
-        d.text((W / 2, 680 + 24 * (1 - q)), "Less repeating. More living.", font=font("display", 84), fill=LIME, anchor="mm")
+        d.text((W / 2, 680 + 24 * (1 - q)), tr("closing", "Less repeating. More living."), font=font("display", 84), fill=LIME, anchor="mm")
     fs = font("regular", 23)
     y = 871
-    for ln in [f"Made by {VOICES['jenni']['name']}"] + [CREDIT_MUSIC]:
+    for ln in [tr("made_by", "Made by {name}").format(name=VOICES['jenni']['name'])] + [tr("credit_music", CREDIT_MUSIC)]:
         d.text((W / 2, y), ln, font=fs, fill=SOFT, anchor="mm")
         y += 34
     pup(im, t, W - 190, 860)
@@ -765,7 +995,8 @@ def frame(t):
     im = base().copy()
     d = ImageDraw.Draw(im)
     column(im, d, t, scene_at(t))
-    hand(im, t)
+    savings_card(im, t)
+    hand(im, t)                                        # over the card, so it fades out on top
     tech_card(im, t)
     criteria_card(im, t)
     caption(d, t)
@@ -826,8 +1057,10 @@ while s1 + k * 0.11 < s2:                              # the token counter ticki
     add(sfx, s1 + k * 0.11, tick(1700 + 30 * (k % 8)), 0.16)
     k += 1
 add(sfx, s2 + 0.05, pop(), 0.5)
-add(sfx, s3, chime(1046.5), 0.42)
-add(sfx, s3 + 0.12, chime(1568), 0.36)
+add(sfx, s3 - 0.35, swish(), 0.3)                     # the ball is thrown...
+add(sfx, CATCH, pop(), 0.6)                            # ...and caught
+add(sfx, CATCH + 0.02, chime(1046.5), 0.42)
+add(sfx, CATCH + 0.14, chime(1568), 0.36)
 add(sfx, INTRO_END, swish(), 0.34)
 for s in timeline[2:]:
     add(sfx, s["start"], pop(), 0.28)                  # a soft pop when the chapter changes
@@ -836,9 +1069,14 @@ for c in CLICKS:
 add(sfx, ENDCARD, chime(880), 0.36)
 add(sfx, ENDCARD + 0.14, chime(1318.5), 0.34)
 add(sfx, CLOSING + 0.1, chime(1760, 1.4), 0.3)
-if HAND:                                               # the hand pops out: pop and a bright chime
-    add(sfx, HAND[0], pop(), 0.55)
-    add(sfx, HAND[0] + 0.06, chime(1318.5, 0.7), 0.3)
+for h0, _ in HANDS:                                    # the hand pops out: pop and a bright chime
+    add(sfx, h0, pop(), 0.55)
+    add(sfx, h0 + 0.06, chime(1318.5, 0.7), 0.3)
+for c in SAVE_CARDS:                                   # before / after: each column lights up, then the good news
+    for k, x in enumerate(c["col_t"]):
+        add(sfx, x, click(), 0.4)
+        add(sfx, x + 0.02, chime(784 * 2 ** (k * 4 / 12), 0.5), 0.16)
+    add(sfx, c["strip_t"], chime(1318.5, 0.7), 0.22)
 for sid in STEP_IDS:                                   # the step checklist: the row happening now pops in
     add(sfx, S[sid]["start"] + 0.5, tick(2100), 0.3)
 for c in JUDGE_T:
@@ -877,8 +1115,9 @@ if PREVIEW:
         shot = Image.open(os.environ["FETCH_PREVIEW_SHOT"]).convert("RGB")
     bg = Image.new("RGBA", (W, H), INK + (255,))
     bg.paste(shot.resize((FW, FH)), (FX, FY))
-    for sec in (S["hello"]["start"] + 3, S["shop"]["start"] + 1.0, S["story"]["start"] + 3, S["teach"]["start"] + 2,
-                S["backtest"]["start"] + 2, S["live"]["start"] + 2, HAND[0] + 0.8, JUDGE_T[2] + 0.6,
+    for sec in (S["hello"]["start"] + 3, S["shop"]["start"] + 1.0, S["teach"]["start"] + 3, S["backtest"]["start"] + 2,
+                S["live"]["start"] + 2, S["safety"]["start"] + 2, S["result"]["start"] + 2, HAND[0] + 0.8, JUDGE_T[2] + 0.6,
+                CATCH - 0.25, CATCH + 0.9, HAND2[0] + 0.8, S["judge_res"]["end"] - 1, S["final"]["start"] + 2,
                 TECH_T[3] + 0.5, TECH_T[-1] + 0.5, CRIT_T[3] + 0.8, ENDCARD + 0.3):
         im = bg.copy()
         im.alpha_composite(frame(sec))
@@ -902,10 +1141,13 @@ ff.stdin.close()
 ff.wait()
 assert ff.returncode == 0, "encode failed"
 
-marks = [0.5, s1 + 1.5, s3 + 0.8, INTRO_END + 0.25, S["story"]["start"] + 0.3] + [round(s["start"] + 4.5, 1) for s in timeline[1:]] + \
+marks = [0.5, s1 + 1.5, s3 + 0.8, INTRO_END + 0.25, S["teach"]["start"] + 0.3] + [round(s["start"] + 4.5, 1) for s in timeline[1:]] + \
         [round(s["start"] + s["end"], 1) / 2 for s in timeline[1:]] + [ENDCARD + 1, CLOSING + 1] + \
         ([HAND[0] + 0.25, HAND[0] + 0.8] if HAND else []) + [c + 0.7 for c in CRIT_T] + \
-        [S[k]["start"] + 1.2 for k in STEP_IDS] + [JUDGE_T[2] + 0.6, TECH_T[4] + 0.5, TECH_T[-1] + 0.6]
+        [S[k]["start"] + 1.2 for k in STEP_IDS] + [JUDGE_T[2] + 0.6, TECH_T[4] + 0.5, TECH_T[-1] + 0.6] + \
+        [CATCH - 0.25, CATCH + 0.9] + ([HAND2[0] + 0.8] if HAND2 else []) + \
+        [x + 0.6 for c in SAVE_CARDS for x in c["col_t"]] + [c["strip_t"] + 0.6 for c in SAVE_CARDS] + \
+        [S[k]["end"] - 1.0 for k in ("result", "judge_res", "final")]
 for sec in sorted(set(round(m, 1) for m in marks)):
     if sec < TOTAL:
         sh("ffmpeg", "-y", "-ss", str(sec), "-i", str(final), "-frames:v", "1", str(OUT / f"frame_{sec:05.1f}.png"))
