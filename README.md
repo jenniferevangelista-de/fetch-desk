@@ -8,10 +8,10 @@
 
 | | Measured | Source |
 |---|---|---|
-| A repeat case, by recipe | **0 tokens, 0.07 ms** median (10 cases × 300 runs, p95 under 2.1 ms) | [bench/recipe_results.json](bench/recipe_results.json), GitHub Actions |
+| A repeat case, by recipe | **0 tokens, 0.06 ms** median (10 cases × 300 runs, p95 under 0.25 ms) | [bench/recipe_results.json](bench/recipe_results.json), GitHub Actions |
 | The same cases, by an AI agent | **13,573 tokens, 14.5 s** median, about US$ 0.07 a case (6 real Claude Opus 5.5 runs) | [bench/agent_results.json](bench/agent_results.json) |
 | Backtest before going live | **25 of 30** past cases end the same; each of the other 5 comes with its reason | [bench/recipe_results.json](bench/recipe_results.json) |
-| Stop all | **1.29 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
+| Stop all | **1.3 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
 | Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
 | Tests | **35** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
@@ -95,7 +95,7 @@ tests/           engine, scenarios, safety, Trap Pack results, parity with the P
 video/           the demo video, recorded and built in GitHub Actions (video/make_video.py)
 ```
 
-Video music: “Funkorama” by Kevin MacLeod (incompetech.com), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0).
+Video music: “Funkorama” by Kevin MacLeod (incompetech.com), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Pointing hand: Noto Emoji (Google, Apache 2.0).
 
 MIT licence.
 

@@ -33,6 +33,8 @@ jobs:
           curl -fsSL --retry 3 -o /tmp/fonts/Bricolage.ttf "$base/bricolagegrotesque/BricolageGrotesque%5Bopsz,wdth,wght%5D.ttf" || true
           curl -fsSL --retry 3 -o /tmp/fonts/Atkinson-Bold.ttf "$base/atkinsonhyperlegible/AtkinsonHyperlegible-Bold.ttf" || true
           curl -fsSL --retry 3 -o /tmp/fonts/Atkinson-Regular.ttf "$base/atkinsonhyperlegible/AtkinsonHyperlegible-Regular.ttf" || true
+          # the pointing hand, as a vector (Noto Emoji, Apache 2.0), so it stays sharp when it fills the screen
+          curl -fsSL --retry 3 -o /tmp/fonts/hand.svg "https://raw.githubusercontent.com/googlefonts/noto-emoji/main/2D/svg/emoji_u1faf5.svg" || true
           ls -la /tmp/fonts
       - name: Record and build
         env:

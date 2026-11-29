@@ -258,10 +258,16 @@ with sync_playwright() as pw:
     for w in (150, 230):
         art.set_content(f"<body style='margin:0;background:transparent'>{BALL.format(w=w)}</body>")
         sprites[("ball", w)] = Image.open(io.BytesIO(art.locator("svg").screenshot(omit_background=True))).convert("RGBA")
-    # the hand that points at the judge (emoji "index pointing at the viewer"), and the architecture diagram
-    art.set_content("<body style='margin:0;background:transparent'><span id='h' style=\"display:inline-block;font-size:300px;"
-                    "line-height:1.2;font-family:'Noto Color Emoji','Segoe UI Emoji','Apple Color Emoji',sans-serif\">"
-                    "\U0001FAF5</span></body>")
+    # the hand that points at the judge (emoji "index pointing at the viewer"), and the architecture diagram.
+    # Noto's vector hand (Apache 2.0) stays sharp at 460 px; the emoji font is a 136 px bitmap, so it is only the fallback.
+    hand_svg = FONTS / "hand.svg"
+    if hand_svg.exists():
+        svg = re.sub(r"<\?xml[^>]*\?>", "", hand_svg.read_text(encoding="utf-8")).replace("<svg ", "<svg id='h' width='640' height='640' ", 1)
+        art.set_content(f"<body style='margin:0;background:transparent'>{svg}</body>")
+    else:
+        art.set_content("<body style='margin:0;background:transparent'><span id='h' style=\"display:inline-block;font-size:300px;"
+                        "line-height:1.2;font-family:'Noto Color Emoji','Segoe UI Emoji','Apple Color Emoji',sans-serif\">"
+                        "\U0001FAF5</span></body>")
     hand_im = Image.open(io.BytesIO(art.locator("#h").screenshot(omit_background=True))).convert("RGBA")
     sprites["hand"] = hand_im.crop(hand_im.getbbox() or (0, 0, hand_im.width, hand_im.height))
     arch_svg = (ROOT / "docs" / "architecture.svg").read_text(encoding="utf-8").replace("<svg ", "<svg width='1200' height='525' ", 1)

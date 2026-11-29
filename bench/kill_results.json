@@ -8,5 +8,6 @@
  "median_ms": 1.3,
  "p95_ms": 1.36,
  "max_ms": 1.36,
- "what": "from `node cli.mjs stop` writing the request in another process to the shift halting mid tool call"
+ "what": "from `node cli.mjs stop` writing the request in another process to the shift halting mid tool call",
+ "source": "GitHub Actions, ci run 46208712084 (ubuntu-latest)"
 }
