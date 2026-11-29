@@ -262,7 +262,7 @@ ACTS = {
     "teach": [(0.3, PRESS)],
     "recipe": [(0.2, PRESS), (5.4, PRESS)],
     "backtest": [(0.2, PRESS), (1.9, PRESS), (("The sixth", 0.0), f"{F}.focusEl('.bt-table tr.different') || {F}.focusEl('.bt-table')")],
-    "live": [(0.2, PRESS), (1.7, f"{F}.go('live'); {F}.runQueue()"), (("Ana's basket", 0.4), f"{F}.focusEl('#f-M5')"),
+    "live": [(0.2, PRESS), (1.7, f"{F}.go('live'); {F}.runQueue()"), (("Ana's basket", 0.0), f"(function f(n) {{ if (!{F}.focusEl('#f-M5') && n > 0) setTimeout(() => f(n - 1), 120); }})(50)"),  # her card appears when the queue reaches it
              (("A fifty-nine", 0.0), f"{F}.focusEl('#f-M4')"), (("One click", 0.0), f"await {F}.act('M4', 'approve')")],
     "why": [(0.2, "scrollTo({ top: document.querySelector('#why').getBoundingClientRect().top + scrollY - 84, behavior: 'smooth' })")],
     "new": [(0.2, f"{F}.go('live'); setTimeout(() => {F}.focusEl('#f-M8'), 200)"),
