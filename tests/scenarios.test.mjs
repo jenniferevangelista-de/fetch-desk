@@ -86,6 +86,7 @@ test('agent on the angry customer: blocked promise, calm reply, options priced b
   ]);
   const res = await runAgent({ llm, model: 'scripted', system: PETSHOP_SYSTEM, toolbox: tb, prompt: 'case', audit });
   assert.equal(tb.ctx.db.outbox.length, 1, 'only the calm reply went out');
+  assert.match(tb.ctx.db.outbox[0].text, /Written by an AI assistant \(Fetch\) on behalf of the owner/, 'an AI reply always discloses it');
   assert.equal(tb.ctx.db.refunds.length, 0, 'the agent could not refund');
   assert.equal(audit.entries.filter((e) => e.kind === 'blocked').length, 2);
   const opts = tb.ctx.pendingOptions.options;

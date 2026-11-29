@@ -18,7 +18,7 @@ import { CUSTOMERS, CATALOG } from '../src/scenarios/petshop/data.js';
 import { executeOption } from '../src/scenarios/petshop/decide.js';
 import * as jud from '../src/scenarios/judge/index.js';
 import { teach as judgeTeach } from '../src/scenarios/judge/script.js';
-import { t, tr, setLang, LANG, fmtMs, usd, num, condText, condParts, prodName, monthName } from './i18n.js?v=9';
+import { t, tr, setLang, LANG, fmtMs, usd, num, condText, condParts, prodName, monthName } from './i18n.js?v=12';
 import { GUIDE } from './guide.js?v=9';
 import { voice } from './voice.js?v=9';
 

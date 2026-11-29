@@ -10,6 +10,11 @@ const PROMISE = [
   { rule: 'admits-liability', rx: /\b(our fault|we are liable|we admit)\b/i },
 ];
 
+// Disclosure, enforced here and not left to the prompt: a reply the AI wrote always says so,
+// so it never passes for a person. Recipe replies are the owner's own taught words.
+export const AI_DISCLOSURE = 'Written by an AI assistant (Fetch) on behalf of the owner, who reads every conversation.';
+export const withDisclosure = (text) => (/\bAI assistant\b/i.test(text) ? text : `${text.trimEnd()}\n\n${AI_DISCLOSURE}`);
+
 export function checkReply(text) {
   const hits = PROMISE.filter((p) => p.rx.test(text)).map((p) => p.rule);
   return { ok: hits.length === 0, hits };
@@ -34,6 +39,7 @@ export function guardedCall(toolbox, audit) {
         audit?.write('blocked', { what: 'send_reply', rule: g.hits.join(', ') });
         return { blocked: true, why: `Reply not sent: it ${g.hits.join(', ')}. Only the owner can promise money or discounts.` };
       }
+      args = { ...args, text: withDisclosure(args.text || '') };
     }
     audit?.write('tool_call', { tool, args, by: 'agent' });
     const out = await spec.run(args, toolbox.ctx);

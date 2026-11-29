@@ -544,9 +544,12 @@ function line(s) {
 const vals = (s) => (s === '(no amounts)' ? '(sem valores)' : s.replace(/\$[\d.,]+/g, (x) => money(x)));
 
 /** Translate a dynamic string (message, reply, finding...). English stays as is. */
+const DISC_EN = 'Written by an AI assistant (Fetch) on behalf of the owner, who reads every conversation.';
+const DISC_PT = 'Escrito por um assistente de IA (Fetch) em nome da dona, que lê todas as conversas.';
 export function tr(s) {
   if (LANG === 'en' || s == null) return s;
   const str = String(s);
+  if (str.endsWith(DISC_EN)) return `${tr(str.slice(0, -DISC_EN.length).trimEnd())}\n\n${DISC_PT}`;
   if (EXACT[str]) return EXACT[str];
   for (const [rx, fn] of RULES) {
     const m = str.match(rx);
