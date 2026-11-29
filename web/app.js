@@ -488,6 +488,8 @@ const VIEWS = {
     const agentMs = s.alone * a.ms;
     const pct = (v, of) => (of ? Math.max(1.5, Math.min(100, (v / of) * 100)) : 1.5).toFixed(1) + '%';
     const sf = P.safety;
+    // Stop all is one switch for the whole app: a stop tried in either example counts here.
+    const stop = sf.stop || Object.values(per).map((x) => x.safety.stop).find(Boolean);
     const chk = (ok, text) => `<li class="${ok ? 'ok' : 'todo'}"><span aria-hidden="true">${ok ? '✓' : '○'}</span> ${text}${ok ? '' : ` · <button class="link" type="button" data-go="safety">${t('res.safe.try')}</button>`}</li>`;
     $('#stage').innerHTML = `${stageHead(t('res.h2.' + k))}
       <dl class="tiles">
@@ -508,8 +510,8 @@ const VIEWS = {
           <p class="meta">${t('res.back.sub', { each: HAND_MIN[k], n: s.byRecipe })}</p></section>
       </div>
       <ul class="safe-row" aria-label="${t('res.safe.h')}">
-        ${chk(!!sf.stop, sf.stop ? t('res.safe.stop', { ms: fmtMs(sf.stop.v.ms) }) : t('stop') + ': ' + t('res.safe.todo'))}
-        ${chk(!!sf.verified, sf.verified ? t('res.safe.audit', { n: sf.audit.v.n }) : t('res.safe.audit0') + ': ' + t('res.safe.todo'))}
+        ${chk(!!stop, stop ? t('res.safe.stop', { ms: fmtMs(stop.v.ms) }) : t('stop') + ': ' + t('res.safe.todo'))}
+        ${chk(!!sf.verified, sf.verified ? t('res.safe.audit', { n: num(sf.verifiedN) }) : t('res.safe.audit0') + ': ' + t('res.safe.todo'))}
         ${chk(true, t('res.safe.hostile'))}
       </ul>
       <div class="next-card"><p>${t('res.q.' + k)}</p><button class="btn primary" type="button" id="res-go">${t('res.go.' + k)}</button></div>`;
@@ -1054,7 +1056,7 @@ function verifyNow() {
   const r = verify(audit.entries);
   const sf = S().safety;
   sf.audit = r.ok ? { ok: true, k: 'sf.verify.ok', v: { n: audit.entries.length } } : { ok: false, k: 'sf.verify.bad', v: { at: r.at, why: r.why } };
-  if (r.ok) sf.verified = true;
+  if (r.ok) { sf.verified = true; sf.verifiedN = audit.entries.length; }
   paintOut('#verify-out', msg(sf.audit), r.ok);
   renderRail();
 }
