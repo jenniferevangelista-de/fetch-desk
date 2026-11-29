@@ -83,7 +83,10 @@ FILL = {
     "kill_words": f"{killr['median_ms']:.1f} milliseconds",
     "bt_big": f"{bt_same}/{bt_all}",
     "bt_words": f"{bt_same} of {bt_all}",
+    "tests_big": f"{TESTS} tests",
+    "tests_words": f"{TESTS}",
 }
+assert TESTS, "run the tests first (the video only says what passes): FETCH_TESTS must point at their TAP output"
 raw_script = (ROOT / "video" / "script.json").read_text(encoding="utf-8")
 for k, v in FILL.items():
     raw_script = raw_script.replace("{" + k + "}", v)
@@ -114,7 +117,18 @@ async def speak(i: int, sc: dict) -> list:
 
 
 async def tts():
-    return [await speak(i, sc) for i, sc in enumerate(SCENES)]
+    out = []
+    for i, sc in enumerate(SCENES):
+        for attempt in range(4):                       # the voice service sometimes drops a request: try again
+            try:
+                out.append(await speak(i, sc))
+                break
+            except Exception as e:
+                print(f"voice for {sc['id']} failed ({type(e).__name__}), try {attempt + 2}")
+                await asyncio.sleep(2 + 3 * attempt)
+        else:
+            raise SystemExit(f"no voice for scene {sc['id']}")
+    return out
 
 
 MARKS = asyncio.run(tts())
@@ -167,7 +181,50 @@ CRIT_T = []
 for k, (label, _) in enumerate(CRITERIA):
     hit = next((a for a, _, s in _cs["sents"] if s.startswith(label)), None)
     CRIT_T.append(hit if hit is not None else _cs["voice_at"] + _cs["narr"] * (k + 1) / (len(CRITERIA) + 1))
-CRIT_END = S["close"]["start"]
+CRIT_END = S["outro"]["start"]
+FIRST_PUP = next(s["id"] for s in timeline if s["who"] == "pup")      # where Fetchy jumps in and says his name
+
+
+def at_sent(scene: str, prefix: str, off: float = 0.0) -> float:
+    """When Fetchy starts the sentence that begins with `prefix` (seconds from the start of the video)."""
+    sc = S[scene]
+    hit = next((a for a, _, s in sc["sents"] if s.startswith(prefix)), None)
+    return (hit if hit is not None else sc["voice_at"]) + off
+
+
+# who does what, step by step: the owner teaches once, then Fetch learns, tests and works alone
+STEP_IDS = ["teach", "recipe", "backtest", "live"]
+TRACK_SHOP = ["You teach it once", "Fetch learned it", "Fetch tested it", "Fetch works alone"]
+TRACK_JUDGE = ["You show your checks once", "Fetch learned them", "It checks each repo alone"]
+JUDGE_T = [at_sent("judge", "Show it"), at_sent("judge", "Then it"), at_sent("judge", "Then it", 1.3)]
+
+# under the hood: one card per part of the engine, each pops when Fetchy names it
+_tk = S["tech"]
+TECH = [  # (word Fetchy says, card title, what it does, proof)
+    ("recorder", "Recorder", "saves each click as a typed action", "not pixels"),
+    ("compiler", "Compiler", "turns the clicks into a recipe, code only", "0 tokens"),
+    ("backtest", "Backtest", "replays past cases before going live", f"{bt_same}/{bt_all} matched"),
+    ("router", "Router", "recipe or agent: code decides", "no model"),
+    ("intake guard", "Intake guard", "holds any case that gives orders to an AI", f"Trap Pack {TRAP}" if TRAP else "hidden text too"),
+    ("agent", "Agent", "only new cases, behind guards in code", "no money tools"),
+    ("MCP", "MCP server", "every recipe is also a tool", "mcp/server.mjs"),
+    ("tests run", "Tests + CI", "run on every push", f"{TESTS} green"),
+    (None, "Kill switch", "stops recipes and agent mid-call", f"{killr['median_ms']:.1f} ms"),
+    (None, "Audit trail", "every step, replay and verify", "hash-chained"),
+]
+TECH_T = []
+for word, *_ in TECH:
+    when = None
+    if word:
+        for a, b, s in _tk["sents"]:
+            i = s.find(word)
+            if i >= 0:
+                when = a + (b - a) * i / max(1, len(s))
+                break
+    TECH_T.append(when)
+_last = max(x for x in TECH_T if x is not None)
+TECH_T = [x if x is not None else _last + 0.35 * (k - len(TECH) + 3) for k, x in enumerate(TECH_T)]
+TECH_END = S["criteria"]["start"] + 0.4
 
 # subtitles: one sentence at a time; a long one is split at a comma, a colon or a semicolon near its middle
 CAPS = []
@@ -198,26 +255,34 @@ _tr += ["On screen with the criteria, as five buttons: " + ", ".join(f"{a} {b}" 
 # ------------------------------------------------------------------ 2. what happens on screen, and when
 F = "window.fetchDemo"
 PRESS = f"await {F}.press()"
+# each action: seconds after the scene starts, or ("start of a sentence", seconds after it) so the screen follows the voice
 ACTS = {
     "hello": [(0.4, "document.querySelector('#again').click()")],
-    "story": [(7.2, f"{F}.per.petshop.lesson = 0; {F}.go('teach', {{ scroll: true }})")],
+    "story": [(("Every month", 1.2), f"{F}.per.petshop.lesson = 0; {F}.go('teach', {{ scroll: true }})")],
     "teach": [(0.3, PRESS)],
     "recipe": [(0.2, PRESS), (5.4, PRESS)],
-    "backtest": [(0.2, PRESS), (1.9, PRESS), (7.2, f"{F}.focusEl('.bt-table tr.different') || {F}.focusEl('.bt-table')")],
-    "live": [(0.2, PRESS), (1.7, f"{F}.go('live'); {F}.runQueue()"), (5.9, f"{F}.focusEl('#f-M5')"),
-             (8.3, f"{F}.focusEl('#f-M4')"), (10.6, f"await {F}.act('M4', 'approve')")],
+    "backtest": [(0.2, PRESS), (1.9, PRESS), (("The sixth", 0.0), f"{F}.focusEl('.bt-table tr.different') || {F}.focusEl('.bt-table')")],
+    "live": [(0.2, PRESS), (1.7, f"{F}.go('live'); {F}.runQueue()"), (("Ana's basket", 0.4), f"{F}.focusEl('#f-M5')"),
+             (("A fifty-nine", 0.0), f"{F}.focusEl('#f-M4')"), (("One click", 0.0), f"await {F}.act('M4', 'approve')")],
     "why": [(0.2, "scrollTo({ top: document.querySelector('#why').getBoundingClientRect().top + scrollY - 84, behavior: 'smooth' })")],
-    "new": [(0.2, f"{F}.go('live'); setTimeout(() => {F}.focusEl('#f-M8'), 200)"), (4.9, f"{F}.focusEl('#f-M7 .agentbox') || {F}.focusEl('#f-M7')"),
-            (9.4, f"await {F}.choose('M7', 'A')")],
-    "judge": [(5.0, f"await {F}.setScen('judge'); {F}.scrollToFlow()"), (8.8, f"{F}.go('live'); {F}.runQueue()"),
-              (12.6, f"{F}.focusEl('#f-S2')"), (15.6, f"{F}.focusEl('#f-S2 .jcard') || {F}.focusEl('#f-S2')")],
+    "new": [(0.2, f"{F}.go('live'); setTimeout(() => {F}.focusEl('#f-M8'), 200)"),
+            (("A customer", 0.0), f"{F}.focusEl('#f-M7 .agentbox') || {F}.focusEl('#f-M7')"),
+            (("You decide", 0.0), f"await {F}.choose('M7', 'A')")],
+    "judge": [(0.3, f"await {F}.setScen('judge'); {F}.scrollToFlow()"), (("Then it", 0.0), f"{F}.go('live'); {F}.runQueue()"),
+              (("Then it", 3.6), f"{F}.focusEl('#f-S2')"), (("Fetch checks", -0.6), f"{F}.focusEl('#f-S2 .jcard') || {F}.focusEl('#f-S2')")],
     "safety": [(0.2, f"{F}.go('safety', {{ scroll: true }})"), (0.9, f"{F}.focusEl('.demos')"), (1.6, f"await {F}.stopDemo()"),
-               (6.4, f"{F}.resume(); {F}.verifyNow()"), (8.6, f"{F}.tamperNow()")],
-    "close": [(0.2, f"await {F}.setScen('petshop'); scrollTo({{ top: document.querySelector('.numbers').getBoundingClientRect().top + scrollY - 260, behavior: 'smooth' }})"),
-              (5.2, "scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => document.querySelector('#again').click(), 700)")],
+               (("And every step", 0.0), f"{F}.resume(); {F}.verifyNow()"), (("And every step", 2.0), f"{F}.tamperNow()")],
+    # behind the criteria card: back to the pet shop's front page, so the closing card fades over it
+    "criteria": [(0.6, f"await {F}.setScen('petshop'); scrollTo({{ top: 0 }}); setTimeout(() => document.querySelector('#again').click(), 400)")],
 }
-CLICKS = [S[k]["start"] + at + (0.9 if js.startswith(PRESS) else 0.05) for k, acts in ACTS.items() for at, js in acts
-          if js.startswith(PRESS) or ".click()" in js or ".act(" in js or ".choose(" in js]
+
+
+def act_time(scene: str, a) -> float:
+    return at_sent(scene, a[0], a[1]) - S[scene]["start"] if isinstance(a, tuple) else a
+
+
+CLICKS = [S[k]["start"] + act_time(k, at) + (0.9 if js.startswith(PRESS) else 0.05) for k, acts in ACTS.items() for at, js in acts
+          if js.startswith(PRESS) or (".click()" in js and k != "criteria") or ".act(" in js or ".choose(" in js]
 
 # ------------------------------------------------------------------ 3. record the app, and draw the pup and the ball
 PUP = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 150" width="{w}" height="{h}">
@@ -307,7 +372,7 @@ with sync_playwright() as pw:
         def run(js):  # fire and forget: the timeline keeps its own clock
             page.evaluate("code => { (async () => { await (0, eval)(`(async () => { ${code} })()`); })().catch(e => console.error('act failed', String(e))); }", js)
 
-        for at_s, sid, js in sorted((S[k]["start"] + a, k, js) for k, acts in ACTS.items() for a, js in acts):
+        for at_s, sid, js in sorted((S[k]["start"] + act_time(k, a), k, js) for k, acts in ACTS.items() for a, js in acts):
             at(at_s)
             run(js)
         at(TOTAL + 0.8)
@@ -434,6 +499,33 @@ def pup(im, t, cx, bottom):
     im.alpha_composite(sp, (int(cx - sp.width / 2), int(bottom - sp.height + bob)))
 
 
+def tracker(d, t, y0, rows, active, pop_at):
+    """A short checklist in the right column: done rows get a tick, the row happening now is lime and bold."""
+    rh = 50
+    widest = max(d.textlength(r, font=font("bold", 31)) for r in rows)
+    x0 = int(CX - (20 + widest) / 2)                   # the block, pill included, sits centred in the column
+    for i, label in enumerate(rows):
+        y = y0 + i * rh + rh / 2
+        if i < active:                                 # done
+            d.ellipse((x0 - 17, y - 17, x0 + 17, y + 17), fill=LIME)
+            d.line([(x0 - 8, y + 1), (x0 - 2, y + 7), (x0 + 9, y - 7)], fill=INK, width=4, joint="curve")
+            d.text((x0 + 32, y), label, font=font("bold", 29), fill=WHITE, anchor="lm")
+        elif i == active:                              # now: pops in
+            p = ease_back((t - pop_at) / 0.35) if t >= pop_at else 0.0
+            r = 17 + 5 * p
+            fb = font("bold", 31)
+            tw = d.textlength(label, font=fb)
+            if p > 0:
+                d.rounded_rectangle((x0 - 26, y - 25, x0 + 46 + tw, y + 25), 25, fill=(56, 72, 30))
+            d.ellipse((x0 - r, y - r, x0 + r, y + r), fill=LIME if p > 0 else INK2, outline=LIME, width=3)
+            d.text((x0, y), str(i + 1), font=font("bold", 24), fill=INK if p > 0 else LIME, anchor="mm")
+            d.text((x0 + 32, y), label, font=fb, fill=LIME if p > 0 else SOFT, anchor="lm")
+        else:                                          # still to come
+            d.ellipse((x0 - 17, y - 17, x0 + 17, y + 17), outline=(90, 108, 126), width=3)
+            d.text((x0, y), str(i + 1), font=font("bold", 22), fill=(110, 128, 146), anchor="mm")
+            d.text((x0 + 32, y), label, font=font("regular", 29), fill=(110, 128, 146), anchor="lm")
+
+
 def column(im, d, t, s):
     k = s["i"]
     dt = t - s["start"]
@@ -447,24 +539,30 @@ def column(im, d, t, s):
     if s.get("stat"):
         big, small = s["stat"]
         so = int(30 * (1 - ease((dt - 0.5) / 0.45)))
+        fb = font("display", 84 if len(big) < 9 else 66)
+        y += 54
         if dt > 0.5:
-            fb = font("display", 84 if len(big) < 9 else 66)
-            y += 54
             d.text((CX, y + so), big, font=fb, fill=LIME, anchor="mt")
-            y += fb.size + 26
-            fs = font("regular", 30)
-            for ln in wrap(d, small, fs, 420):
+        y += fb.size + 26
+        fs = font("regular", 30)
+        for ln in wrap(d, small, fs, 420):
+            if dt > 0.5:
                 d.text((CX, y + so), ln, font=fs, fill=SOFT, anchor="mt")
-                y += 40
+            y += 40
+    if s["id"] in STEP_IDS:                            # who is doing it now: you teach, then Fetch learns, tests, works alone
+        tracker(d, t, y + 34, TRACK_SHOP, STEP_IDS.index(s["id"]), s["start"] + 0.5)
+    elif s["id"] == "judge" and t >= JUDGE_T[0] - 0.3:
+        k = max(0, sum(1 for x in JUDGE_T if t >= x) - 1)
+        tracker(d, t, y + 34, TRACK_JUDGE, k, JUDGE_T[k])
     if s["who"] == "jenni":                            # Jennifer speaks: her name, not the pup
         a = ease((dt - 0.3) / 0.45)
         ny = 880 + int(26 * (1 - a))
         d.text((CX, ny), VOICES["jenni"]["name"], font=font("display", 44), fill=WHITE, anchor="mm")
         d.text((CX, ny + 54), "created Fetch", font=font("regular", 32), fill=SOFT, anchor="mm")
         return
-    drop = int(400 * (1 - ease(dt / 0.55))) if s["id"] == "story" else 0     # Fetchy jumps in
+    drop = int(400 * (1 - ease(dt / 0.55))) if s["id"] == FIRST_PUP else 0     # Fetchy jumps in
     pup(im, t, CX, H - 26 + drop)
-    if s["id"] == "story" and 0.45 < dt < 7.5:         # his name tag, while he says hello
+    if s["id"] == FIRST_PUP and 0.45 < dt < 7.5:       # his name tag, while he says hello
         f = font("bold", 32)
         tw = d.textlength(VOICES["pup"]["name"], font=f)
         py = 690 + drop + int(20 * (1 - ease((dt - 0.45) / 0.3)))
@@ -559,6 +657,46 @@ def criteria_card(im, t):
     im.alpha_composite(card, (FX, FY + int(24 * (1 - vis))))
 
 
+def tech_card(im, t):
+    """Under the hood: one card per part of the engine, popping in as Fetchy names it."""
+    a0, a1 = S["tech"]["start"], TECH_END
+    if not (a0 <= t < a1):
+        return
+    vis = ease((t - a0) / 0.35)
+    card = Image.new("RGBA", (FW, FH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(card)
+    d.rounded_rectangle((0, 0, FW, FH), 16, fill=CARD_BG + (255,))
+    d.text((64, 46), "Under the hood", font=font("display", 52), fill=INK, anchor="lt")
+    d.text((64, 114), "Every part of Fetch is plain code you can read: src/core, mcp, tests", font=font("regular", 28), fill=MUTED, anchor="lt")
+    x0, y0, gap = 64, 176, 20
+    cw = (FW - 2 * x0 - 4 * gap) / 5
+    ch = (FH - y0 - 40 - gap) / 2
+    for k, (_, title, what, proof) in enumerate(TECH):
+        if t < TECH_T[k]:
+            continue
+        p = ease_back((t - TECH_T[k]) / 0.35)
+        cx = x0 + (k % 5) * (cw + gap) + cw / 2
+        cy = y0 + (k // 5) * (ch + gap) + ch / 2
+        w, h = cw * (0.7 + 0.3 * p), ch * (0.7 + 0.3 * p)
+        bx, by = cx - w / 2, cy - h / 2
+        d.rounded_rectangle((bx, by, bx + w, by + h), 22, fill=WHITE + (255,), outline=CARD_LINE, width=2)
+        d.rounded_rectangle((bx, by, bx + w, by + 12), 6, fill=LIME)
+        if p < 0.85:
+            continue
+        d.text((cx, by + 62), title, font=font("bold", 31), fill=INK, anchor="mm")
+        fy = by + 104
+        for ln in wrap(d, what, font("regular", 24), w - 36):
+            d.text((cx, fy), ln, font=font("regular", 24), fill=(60, 74, 90), anchor="mm")
+            fy += 31
+        fp = font("bold", 22)
+        pw = d.textlength(proof, font=fp) + 30
+        d.rounded_rectangle((cx - pw / 2, by + h - 62, cx + pw / 2, by + h - 26), 18, fill=(236, 247, 190))
+        d.text((cx, by + h - 44), proof, font=fp, fill=(52, 70, 14), anchor="mm")
+    if vis < 1:
+        card.putalpha(card.split()[3].point(lambda v: int(v * vis)))
+    im.alpha_composite(card, (FX, FY + int(24 * (1 - vis))))
+
+
 def intro_card(t):
     """The opening: the problem, the token counter, then Fetch. Fully opaque."""
     im = Image.new("RGBA", (W, H), INK + (255,))
@@ -630,6 +768,7 @@ def frame(t):
     d = ImageDraw.Draw(im)
     column(im, d, t, scene_at(t))
     hand(im, t)
+    tech_card(im, t)
     criteria_card(im, t)
     caption(d, t)
     if t < INTRO_END + 0.5:                            # the title card slides up and the demo shows through
@@ -702,6 +841,13 @@ add(sfx, CLOSING + 0.1, chime(1760, 1.4), 0.3)
 if HAND:                                               # the hand pops out: pop and a bright chime
     add(sfx, HAND[0], pop(), 0.55)
     add(sfx, HAND[0] + 0.06, chime(1318.5, 0.7), 0.3)
+for sid in STEP_IDS:                                   # the step checklist: the row happening now pops in
+    add(sfx, S[sid]["start"] + 0.5, tick(2100), 0.3)
+for c in JUDGE_T:
+    add(sfx, c, tick(2100), 0.3)
+for k, c in enumerate(TECH_T):                         # each engine card pops in
+    add(sfx, c, pop(), 0.3)
+    add(sfx, c + 0.03, chime(1046.5 * 2 ** ((k % 5) / 12 * 2), 0.4), 0.12)
 for k, c in enumerate(CRIT_T):                         # each criterion button lights up
     add(sfx, c, click(), 0.45)
     add(sfx, c + 0.02, chime(880 * 2 ** (k / 12 * 2), 0.5), 0.16)
@@ -733,9 +879,9 @@ if PREVIEW:
         shot = Image.open(os.environ["FETCH_PREVIEW_SHOT"]).convert("RGB")
     bg = Image.new("RGBA", (W, H), INK + (255,))
     bg.paste(shot.resize((FW, FH)), (FX, FY))
-    for sec in (0.6, s1 + 1.5, s3 + 0.8, S["hello"]["start"] + 3, S["story"]["start"] + 0.3, S["story"]["start"] + 3,
-                S["why"]["start"] + 3, HAND[0] + 0.25, HAND[0] + 0.8, CRIT_T[0] + 0.6, CRIT_T[2] + 0.6, CRIT_T[3] + 0.8,
-                CRIT_T[4] + 0.6, ENDCARD + 0.3, CLOSING + 1):
+    for sec in (S["hello"]["start"] + 3, S["shop"]["start"] + 1.0, S["story"]["start"] + 3, S["teach"]["start"] + 2,
+                S["backtest"]["start"] + 2, S["live"]["start"] + 2, HAND[0] + 0.8, JUDGE_T[2] + 0.6,
+                TECH_T[3] + 0.5, TECH_T[-1] + 0.5, CRIT_T[3] + 0.8, ENDCARD + 0.3):
         im = bg.copy()
         im.alpha_composite(frame(sec))
         im.convert("RGB").save(OUT / f"preview_{sec:05.1f}.png")
@@ -760,7 +906,8 @@ assert ff.returncode == 0, "encode failed"
 
 marks = [0.5, s1 + 1.5, s3 + 0.8, INTRO_END + 0.25, S["story"]["start"] + 0.3] + [round(s["start"] + 4.5, 1) for s in timeline[1:]] + \
         [round(s["start"] + s["end"], 1) / 2 for s in timeline[1:]] + [ENDCARD + 1, CLOSING + 1] + \
-        ([HAND[0] + 0.25, HAND[0] + 0.8] if HAND else []) + [c + 0.7 for c in CRIT_T]
+        ([HAND[0] + 0.25, HAND[0] + 0.8] if HAND else []) + [c + 0.7 for c in CRIT_T] + \
+        [S[k]["start"] + 1.2 for k in STEP_IDS] + [JUDGE_T[2] + 0.6, TECH_T[4] + 0.5, TECH_T[-1] + 0.6]
 for sec in sorted(set(round(m, 1) for m in marks)):
     if sec < TOTAL:
         sh("ffmpeg", "-y", "-ss", str(sec), "-i", str(final), "-frames:v", "1", str(OUT / f"frame_{sec:05.1f}.png"))

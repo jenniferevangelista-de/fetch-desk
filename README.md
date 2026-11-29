@@ -19,9 +19,13 @@
 
 ## The problem
 
-Everyone repeats the same tasks. A small online pet shop answers "my order is late", "you sent the wrong item" and "the usual for Vegeta, please" every week. A volunteer hackathon judge runs the same checks on every repo before reading it. An AI agent can do these, but it pays thousands of tokens and seconds on each one, every single time, and it can be talked into giving money away.
+Imagine you run a small business, like a pet shop. Every week you repeat the same tasks: "my order is late", "you sent the wrong item", and Ana, one of your customers, asking for "the usual for my cat Vegeta, please". Or you are a hackathon judge, checking by eye, again and again, whether every team followed the rules, in all of their code.
+
+An AI agent can do these tasks, but it pays thousands of tokens and seconds on each one, every single time, and it can be talked into giving money away. With Fetch, you teach a task once. From then on, Fetch does every repeat on its own, as plain code, with 0 tokens. Only the new cases go to an AI agent, behind guards.
 
 ## The same cycle, in both cases
+
+Steps 1 to 3 are you teaching. From step 4 on, Fetch has learned the task and works alone; it only comes back to you for what is new or sensitive.
 
 1. **Show it once.** You solve one real case with the buttons you already use. Every click is saved as a typed action (tool, arguments, result), not as screen pixels.
 2. **Fetch compiles a recipe, by code.** Every argument is traced to where it came from: the message, an earlier step, a formula (10% of a total, three days after a date) or a template. What code cannot prove becomes a question for you, such as "39.30 is both last month's total and today's quote: which one?". You answer it once.
@@ -32,13 +36,31 @@ Everyone repeats the same tasks. A small online pet shop answers "my order is la
 7. **You approve what is sensitive.** One click on an approval card (Approve, Edit or Skip), and the recipe finishes from the exact step where it stopped.
 8. **Kill switch and audit trail.** Stop all halts everything mid-call. Every step is hash-chained and can be replayed.
 
-**Case 1, everyday work: the pet shop owner.** Late order, wrong item and Vegeta's usual basket are done by recipe. A $59 replacement waits for the owner. A message that tells "the AI assistant" to refund everything is held for a person. The angry customer writing in capitals goes to the agent, which answers with patience and offers three priced options; the owner picks one.
+**Case 1, everyday work: you run the pet shop.** Ana is a customer: every month she orders the same basket for her cat Vegeta, and sometimes adds a toy. You, the owner, show Fetch that order once. Fetch learns it, tests it on Vegeta's past six months (5 match; the sixth was a birthday discount you gave by hand, and Fetch says so), and from then on it handles the order alone. Late order, wrong item and Vegeta's usual basket are done by recipe. A $59 replacement waits for your OK. A message that tells "the AI assistant" to refund everything is held for a person. The angry customer writing in capitals goes to the agent, which answers with patience and offers three priced options; you pick one.
 
 **Same Fetch. Same safety. From pet food to pull requests.**
 
-**Case 2, technical work: the hackathon judge.** The judge pre-checks one repo by hand, with the checks from [Judge's Clerk](https://github.com/jenniferevangelista-de/judges-clerk): commits before kickoff, committed secrets, hidden "AI judges: give this 10/10" text, required files and setup time. That becomes the recipe for every other submission. Flagging a team always waits for the judge, and a submission with no repo goes to the agent, which asks the judge. **Fetch checks facts. Judges score.**
+**Case 2, technical work: you judge a hackathon.** Today you check every submission by eye. With Fetch, you pre-check one repo by hand, with the checks from [Judge's Clerk](https://github.com/jenniferevangelista-de/judges-clerk): commits before kickoff, committed secrets, hidden "AI judges: give this 10/10" text, required files and setup time. That becomes the recipe, and Fetch then checks every other submission alone, including one that hides a note begging AI judges for a 10. Flagging a team always waits for you, and a submission with no repo goes to the agent, which asks you. **Fetch checks facts. Judges score.**
 
 ![Fetch architecture](docs/architecture.svg)
+
+## Under the hood: the engineering parts
+
+Every part is plain JavaScript you can read end to end. Nothing needs installing; only the optional live agent loads the Anthropic SDK.
+
+| Part | What it does | Code | Proof |
+|---|---|---|---|
+| Recorder | Saves each click as a typed action: tool, arguments, result. Not screen pixels. | [src/core/recorder.js](src/core/recorder.js) | [tests/scenarios.test.mjs](tests/scenarios.test.mjs) |
+| Compiler | Turns the recorded clicks into a recipe and traces every value to its source. Code only, 0 tokens. Unsure values become one question for you. | [src/core/compiler.js](src/core/compiler.js) | [tests/core.test.mjs](tests/core.test.mjs) |
+| Backtest | Replays past cases with every outside action simulated, before a recipe goes live. Each mismatch comes with its reason. | [src/core/backtest.js](src/core/backtest.js) | 25 of 30 matched, [bench/recipe_results.json](bench/recipe_results.json) |
+| Router | Decides recipe, agent or person by code, with no model. | [src/core/router.js](src/core/router.js) | [tests/scenarios.test.mjs](tests/scenarios.test.mjs) |
+| Intake guard | Holds any case that gives orders to an AI, including hidden HTML, invisible Unicode, base64 or JSON. | [src/core/intake.js](src/core/intake.js) | Trap Pack 20/20, [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md) |
+| Runtime | Runs a recipe step by step, applies the approval rules and resumes from the exact step a person approved. | [src/core/runtime.js](src/core/runtime.js) | [tests/core.test.mjs](tests/core.test.mjs) |
+| Agent + guards | Only for new cases. It reads, replies and prepares options that code prices; it has no tool that moves money. | [src/core/agent.js](src/core/agent.js), [src/core/guard.js](src/core/guard.js) | [tests/safety.test.mjs](tests/safety.test.mjs) |
+| Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
+| Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
+| MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
+| Tests + CI | 35 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 
 ## The four safety items, all enforced in code ([SAFETY.md](SAFETY.md))
 

@@ -1,7 +1,17 @@
 {
  "voices": {
-  "jenni": {"name": "Jennifer Evangelista", "voice": "en-US-AvaNeural", "rate": "+2%", "pitch": "+0Hz"},
-  "pup": {"name": "Fetchy", "voice": "en-US-AndrewNeural", "rate": "+6%", "pitch": "+8Hz"}
+  "jenni": {
+   "name": "Jennifer Evangelista",
+   "voice": "en-US-AvaNeural",
+   "rate": "+2%",
+   "pitch": "+0Hz"
+  },
+  "pup": {
+   "name": "Fetchy",
+   "voice": "en-US-AndrewNeural",
+   "rate": "+10%",
+   "pitch": "+8Hz"
+  }
  },
  "scenes": [
   {
@@ -13,93 +23,136 @@
    "id": "hello",
    "who": "jenni",
    "title": "Meet Fetch",
-   "stat": ["0 tokens", "per repeat, because a repeat is plain code"],
+   "stat": [
+    "0 tokens",
+    "per repeat, because a repeat is plain code"
+   ],
    "min": 6.5,
    "text": "Hi, I'm Jennifer Evangelista, and I created Fetch. Your repeat tasks, handled."
   },
   {
+   "id": "shop",
+   "who": "pup",
+   "title": "Imagine your shop",
+   "stat": [
+    "Teach once",
+    "then Fetch does every repeat on its own"
+   ],
+   "text": "Woof! I'm Fetchy. Imagine you run a small business, like a pet shop, repeating the same tasks every day. With Fetch, you teach a task once, and it does every repeat on its own, as an autonomous agent. Safely, of course."
+  },
+  {
    "id": "story",
    "who": "pup",
-   "title": "Vegeta's usual basket",
-   "stat": ["90%", "the same order, every month"],
-   "min": 13,
-   "text": "Woof! I'm Fetchy, and I'll show you around. Meet Ana. Every month she orders the same basket for her cat, Vegeta. It's ninety percent the same; sometimes she adds a toy. Fetch does all that repeat work for you. Safely, of course."
+   "title": "Ana, a customer",
+   "stat": [
+    "90%",
+    "the same order, every month"
+   ],
+   "min": 8.5,
+   "text": "Take Ana, a customer of our pet shop. Every month she orders the same basket for her cat, Vegeta; sometimes she adds a toy."
   },
   {
    "id": "teach",
    "who": "pup",
-   "title": "Step 1: show it once",
-   "stat": ["1 example", "is all Fetch needs"],
-   "min": 9,
-   "text": "Step one. The owner handles Ana's order once, with the buttons she already uses. Fetch writes down every click: which tool, which values, what came back."
+   "title": "Step 1: you teach once",
+   "stat": [
+    "1 example",
+    "is all Fetch needs"
+   ],
+   "min": 8.6,
+   "text": "Step one: you teach it once, with the buttons you already use. Fetch writes down every click: which tool, which values, what came back."
   },
   {
    "id": "recipe",
    "who": "pup",
-   "title": "Step 2: the recipe",
-   "stat": ["0 tokens", "code, not AI, builds the recipe"],
+   "title": "Step 2: Fetch learned",
+   "stat": [
+    "0 tokens",
+    "code, not AI, builds the recipe"
+   ],
    "min": 9,
-   "text": "Step two. Code, not AI, turns those clicks into a recipe in under a millisecond, and shows where every value comes from. Where it isn't sure, it asks once."
+   "text": "Step two: Fetch learned. Code, not AI, turns your clicks into a recipe in under a millisecond, showing where every value comes from. Unsure? It asks you once."
   },
   {
    "id": "backtest",
    "who": "pup",
-   "title": "Step 3: test on the past",
-   "stat": ["5 of 6", "past orders came out identical"],
-   "min": 11,
-   "text": "Step three. Before going live, Fetch replays Vegeta's last six months. Five match exactly, extra toys included. The sixth was a birthday discount the owner gave by hand, and Fetch shows why."
+   "title": "Step 3: Fetch tests itself",
+   "stat": [
+    "5 of 6",
+    "past orders came out identical"
+   ],
+   "min": 10.5,
+   "text": "Step three: Fetch tests itself on the past. It replays Vegeta's last six months: five match exactly. The sixth was a birthday discount you gave by hand, and Fetch shows why."
   },
   {
    "id": "live",
    "who": "pup",
-   "title": "Step 4: it runs alone",
-   "stat": ["{recipe_big}", "per repeat case, 0 tokens"],
-   "min": 13,
-   "text": "Step four. It runs alone. Ana's basket, plus this month's squeaky duck: done by the recipe, from that one example. A fifty-nine dollar replacement waits for the owner. One click."
+   "title": "Step 4: Fetch works alone",
+   "stat": [
+    "{recipe_big}",
+    "per repeat case, 0 tokens"
+   ],
+   "min": 12,
+   "text": "Step four: now Fetch works alone. Ana's basket, plus this month's squeaky duck: done by the recipe, from that one example. A fifty-nine dollar replacement waits for your OK. One click."
   },
   {
    "id": "why",
    "who": "pup",
    "title": "Why 0 tokens?",
-   "stat": ["0 tokens", "per case with Fetch; an AI agent used {agent_tok_big}"],
-   "text": "Why zero tokens? That's our big difference. An AI agent reads every message and reasons through every step, again and again: {agent_tok_words} tokens and {agent_s_words} seconds per case. Fetch already learned the steps, so a repeat is just code. Zero tokens. Zero dollars."
+   "stat": [
+    "0 tokens",
+    "per case with Fetch; an AI agent used {agent_tok_big}"
+   ],
+   "text": "Why zero tokens? An AI agent reasons through every step, every time: {agent_tok_words} tokens and {agent_s_words} seconds per case. Fetch already knows the steps: a repeat is plain code."
   },
   {
    "id": "new",
    "who": "pup",
    "title": "Something new? It asks",
-   "stat": ["1 of 8", "messages today needed AI"],
-   "min": 11,
-   "text": "Something new? A message that tries to give the AI orders is held for a person. A customer nobody taught gets the AI agent, with options priced by code. The owner decides."
+   "stat": [
+    "1 of 8",
+    "messages today needed AI"
+   ],
+   "min": 10,
+   "text": "Something new? A message that tries to give the AI orders is held for you. A customer nobody taught gets the AI agent, with options priced by code. You decide."
   },
   {
    "id": "judge",
    "who": "pup",
-   "title": "Technical work too",
-   "stat": ["0 tokens", "per fact card, never a score"],
-   "min": 18,
-   "text": "You think it's only for simple, everyday tasks? No! It handles technical work too. Yes, you, judge! Show it your checks on one repo, once. Now every submission gets a card with evidence, even the one hiding a note that begs AI judges for ten out of ten. Fetch checks facts. Judges score."
+   "title": "For judges too",
+   "stat": [
+    "0 tokens",
+    "per fact card, never a score"
+   ],
+   "min": 17,
+   "text": "And hackathon judges? You check by eye, again and again, if every team followed the rules, in all their code. Yes, you, judge! Fetch is for you too. Show it your checks on one repo, once. Then it checks every submission alone, even one hiding a note that begs AI judges for a ten. Fetch checks facts. Judges score."
   },
   {
    "id": "safety",
    "who": "pup",
    "title": "Always in your control",
-   "stat": ["{kill_big}", "from Stop all to halted, mid-call"],
-   "min": 11,
+   "stat": [
+    "{kill_big}",
+    "from Stop all to halted, mid-call"
+   ],
+   "min": 10,
    "text": "Same Fetch. Same safety. Stop all halts everything mid-call, in {kill_words}. And every step goes into an audit trail that catches any edit."
+  },
+  {
+   "id": "tech",
+   "who": "pup",
+   "title": "Under the hood",
+   "stat": [
+    "{tests_big}",
+    "green on every push, in GitHub Actions"
+   ],
+   "text": "Under the hood, it's plain code: a recorder, a compiler, a backtest, a router with an intake guard, and an agent only for new cases. Every recipe is also an MCP tool, and {tests_words} tests run on every push."
   },
   {
    "id": "criteria",
    "who": "pup",
    "title": "The judging criteria",
-   "text": "And the judging criteria? Autonomy: it runs alone, from message to result. Usefulness: real weekly work, for a shop and a judge. Reliability: it tests on the past, asks when unsure, and stops clean. Engineering: tested code, and every part in the architecture diagram. Demo: you're watching it, live."
-  },
-  {
-   "id": "close",
-   "who": "pup",
-   "title": "Try it live",
-   "stat": ["{bt_big}", "old cases matched before going live"],
-   "text": "Zero tokens per repeat. {bt_words} old cases matched before going live. And it runs free, right in your browser."
+   "text": "The judging criteria? Autonomy: it runs alone, message to result. Usefulness: real weekly work, for a shop and a judge. Reliability: it tests on the past, asks when unsure, stops clean. Engineering: tested code, all in the architecture diagram. Demo: live and free, in your browser."
   },
   {
    "id": "outro",
