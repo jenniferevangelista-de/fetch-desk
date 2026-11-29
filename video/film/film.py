@@ -457,7 +457,7 @@ def sc_stop(img, d, t):
         d.arc((1500 - r, 330 - r, 1500 + r, 330 + r), 0, 360, fill=RED, width=max(2, int(8 * (1 - seg(t, t1, t1 + 0.7)))))
     if t > t1 + 0.3:
         z = eout(seg(t, t1 + 0.3, t1 + 0.7)); text(d, "1.3 ms", 1500, 600, int(60 + 100 * z), NIGHT, "mm", "impact")
-        text(d, "from STOP to halted, mid-call", 1500, 700, 38, INK)
+        text(d, "median, STOP to halted, mid-call", 1500, 700, 38, INK)
     if t > kw("stop", "stays stopped"):
         text(d, "stays stopped until", 1500, 790, 36, SOFT); text(d, "a person resumes", 1500, 840, 36, SOFT)
     return img
@@ -486,22 +486,24 @@ def sc_safety(img, d, t):
 
 def sc_tech(img, d, t):
     s = S("tech"); a = s["start"]
-    n = len(PARTNERS); per_row = min(4, n) if n > 2 else 2
-    cw, ch = {1: (640, 330), 2: (640, 330), 3: (540, 320)}.get(n, (420, 300))
+    n = len(PARTNERS)
+    per_row = n if n <= 3 else 2 if n == 4 else 3 if n <= 6 else 4          # one row up to 3 cards, then two rows
+    cw, ch = {1: (640, 330), 2: (640, 330), 3: (540, 320), 4: (660, 250)}.get(n, (540, 250) if n <= 6 else (420, 240))
     rows = (n + per_row - 1) // per_row
     for i, p in enumerate(PARTNERS):
         r, c = divmod(i, per_row); in_row = min(per_row, n - r * per_row)
         gap = 40; total = in_row * cw + (in_row - 1) * gap
-        x = (W - total) / 2 + c * (cw + gap); y = 90 + r * (ch + 40) if rows > 1 else 200
+        x = (W - total) / 2 + c * (cw + gap); y = 100 + r * (ch + 36) if rows > 1 else 200
         t0 = kw("tech", p["name"], -0.15) if p["name"] in s["line"] else a + 0.5 + i * 1.2
         card(d, t, x, y, seg(t, t0, t0 + 0.4), p["title"], p["line1"], p["line2"], tuple(p["color"]), 3000 + i * 20,
              w0=cw, h0=ch, tsize=56 if n > 2 else 66)
     t1 = kw("tech", "Zero dependencies")
     if t > t1:
-        y = 760 if rows <= 1 else 860
+        y = 760 if rows <= 1 else 735
+        tl = timeline()[1]
         text(d, "0 dependencies", 620, y, 64, NIGHT, "mm", "impact")
-        if t > kw("tech", "forty five"): text(d, "45 tests on every push", 1300, y, 64, RED, "mm", "impact")
-    if t > a + s["voice_dur"] - 0.4: stamp(img, "OPEN SOURCE, MIT", W / 2, 920 if rows <= 1 else 960, -3, GREEN, 54)
+        if t > kw("tech", tl.get("tests_words", "forty six")): text(d, f"{tl.get('tests', 46)} tests on every push", 1300, y, 64, RED, "mm", "impact")
+    if t > a + s["voice_dur"] - 0.4: stamp(img, "OPEN SOURCE, MIT", W / 2, 920 if rows <= 1 else 870, -3, GREEN, 54)
     return img
 
 

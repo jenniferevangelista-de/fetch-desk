@@ -27,9 +27,10 @@ jobs:
           node --test --test-reporter=tap tests/*.test.mjs > /tmp/tests.tap
           grep -E "^# (tests|pass|fail)" /tmp/tests.tap
           grep -qE "^# fail 0$" /tmp/tests.tap
+          echo "FILM_TESTS=$(grep -oP '^# pass \K[0-9]+' /tmp/tests.tap)" >> "$GITHUB_ENV"   # the film says how many passed
       - name: Tools
         run: |
-          pip install edge-tts==7.3.1 playwright==1.49.1 numpy==2.1.3 pillow==11.0.0
+          pip install edge-tts==7.3.1 playwright==1.49.1 numpy==2.1.3 pillow==11.0.0 soundfile==0.12.1
           python -m playwright install --with-deps chromium
           sudo apt-get install -y ffmpeg fonts-dejavu-core >/dev/null
       - name: "Fonts: Anton and Kalam (SIL OFL)"

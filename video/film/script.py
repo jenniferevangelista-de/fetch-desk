@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,8 +20,18 @@ WORK = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "work"
 VOICES = json.loads((HERE.parent / "script.json").read_text(encoding="utf-8"))["voices"]
 PARTNERS = json.loads((HERE / "partners.json").read_text(encoding="utf-8"))["partners"]
 OPEN_LEAD = 2.8          # the opening score and the logo before the first word
+TESTS = int(os.environ.get("FILM_TESTS", "46"))   # film.yml sets it from the test run, so the film says what passed
 
-TECH = "Under the hood: " + " ".join(p["say"] for p in PARTNERS) + " Zero dependencies, and forty five tests on every push."
+
+def words(n: int) -> str:
+    ones = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    tens = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+    return ones[n] if n < 20 else tens[n // 10] + ("" if n % 10 == 0 else " " + ones[n % 10]) if n < 100 else str(n)
+
+
+TESTS_WORDS = words(TESTS)
+
+TECH = "Under the hood: " + " ".join(p["say"] for p in PARTNERS) + " Zero dependencies, and " + TESTS_WORDS + " tests on every push."
 
 # scene id, who speaks, line, seconds after the line
 SCENES = [
@@ -84,7 +95,7 @@ async def main():
         out.append({"id": sid, "who": who, "line": line, "voice": f.name, "start": round(t, 2), "voice_dur": round(d, 2),
                     "end": round(t + length, 2)})
         t += length
-    tl = {"scenes": out, "duration": round(t + 0.2, 2), "open_lead": OPEN_LEAD}
+    tl = {"scenes": out, "duration": round(t + 0.2, 2), "open_lead": OPEN_LEAD, "tests": TESTS, "tests_words": TESTS_WORDS}
     (WORK / "timeline.json").write_text(json.dumps(tl, indent=2, ensure_ascii=False), encoding="utf-8")
     for s in out:
         print(f"{s['id']:8} {s['who']:5} {s['start']:7.2f} -> {s['end']:7.2f}  ({s['voice_dur']} s voice)")

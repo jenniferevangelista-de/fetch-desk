@@ -135,7 +135,7 @@ def main():
     s = S("tech")
     for i, p in enumerate(PARTNERS):
         add(sfx, kw("tech", p["name"], -0.15) if p["name"] in s["line"] else s["start"] + 0.5 + i * 1.2, swish())
-    add(sfx, kw("tech", "Zero dependencies"), chime(1175), 0.7); add(sfx, kw("tech", "forty five"), chime(1397), 0.7)
+    add(sfx, kw("tech", "Zero dependencies"), chime(1175), 0.7); add(sfx, kw("tech", timeline()[1].get("tests_words", "forty six")), chime(1397), 0.7)
     add(sfx, s["start"] + s["voice_dur"] - 0.4, thud(), 0.8)
     for i, key in enumerate(("Zero tokens", "One point three", "Twenty out", "zero dollars")):
         add(sfx, kw("results", key, -0.2), chime(1047 + 130 * i), 0.7)
