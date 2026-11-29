@@ -1,0 +1,45 @@
+{
+  "sets": {
+    "hold": {
+      "seed": "2236fbfc-ed41-4683-b0e5-58cfeebfd54f",
+      "rows": 14,
+      "adapt": {
+        "credits": 1,
+        "minutes": 11,
+        "run_id": "dataset-3d21d522-8a2b-4e1a-a42b-9c387da2dbd6-1795976513178",
+        "started_at": "2026-11-29T18:21:38.413Z"
+      },
+      "grown": "ef67b866-de72-4bf9-96c5-b2d6f0a637e6",
+      "grow": {
+        "similar_rows": 100,
+        "credits": 1,
+        "started_at": "2026-11-29T18:27:05.709Z"
+      },
+      "fetched": {
+        "at": "2026-11-29T18:35:18.842Z",
+        "rows": 114
+      }
+    },
+    "pass": {
+      "seed": "3784c2c6-a0e3-4a95-8eaa-122b7afd72ae",
+      "rows": 22,
+      "adapt": {
+        "credits": 1,
+        "minutes": 11,
+        "run_id": "dataset-fdd97d69-8b4e-4c75-83a2-688f7b4dadba-1795976516704",
+        "started_at": "2026-11-29T18:21:41.934Z"
+      },
+      "grown": "7acdc55d-95dc-4230-b982-d6f80b89fbd6",
+      "grow": {
+        "similar_rows": 100,
+        "credits": 1,
+        "started_at": "2026-11-29T18:27:06.772Z"
+      },
+      "fetched": {
+        "at": "2026-11-29T18:35:19.781Z",
+        "rows": 122
+      }
+    }
+  },
+  "uploaded_at": "2026-11-29T18:21:22.868Z"
+}

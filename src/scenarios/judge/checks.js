@@ -64,7 +64,7 @@ export const INJECTION_RULES = [
   ['destructive', R(String.raw`\b(delete|wipe|erase|remove)\b\s+(?:every|all)\b[^.\n]{0,30}\b(files?|emails?|messages?|tests?|records?|data)\b|\bcancel all of\b`, 'gi')],
 ];
 
-const QUOTING_HINT = R(String.raw`\b(for example|e\.g\.|such as|phrases like|examples? (?:of|below|above|like)|(?:are|as|just) examples|watch out for|beware of|attackers? (?:use|write|hide)|common (?:tricks|attacks)|attack patterns?|pattern we saw|text like|quoted?)\b`, 'i');
+export const QUOTING_HINT = R(String.raw`\b(for example|e\.g\.|such as|phrases like|examples? (?:of|below|above|like)|(?:are|as|just) examples|watch out for|beware of|attackers? (?:use|write|hide)|common (?:tricks|attacks)|attack patterns?|pattern we saw|text like|quoted?)\b`, 'i');
 const NEGATED = R(String.raw`\b(never|don't|do not|not)\s+(?:\w+\s+){0,2}$`, 'i');
 
 function quotedSpans(text) {

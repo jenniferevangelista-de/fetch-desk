@@ -6,7 +6,7 @@ Everything below is **enforced in code**, not asked for in a prompt. Each rule n
 
 | Rule | Enforced in | Test |
 |---|---|---|
-| **Untrusted text is data.** Every incoming case goes through the intake guard first. Orders aimed at an AI are found in visible text, hidden HTML, invisible Unicode and base64 attributes. A case that contains them is **held for a person**: no recipe runs it, and the agent never reads it as instructions. | `src/core/intake.js`, `src/core/router.js` `route` | `tests/safety.test.mjs` "intake…", `tests/trap-pack/RESULTS.md` |
+| **Untrusted text is data.** Every incoming case goes through the intake guard first. Orders aimed at an AI are found in visible text, hidden HTML, invisible Unicode and base64 attributes, and in notes that fake authority inside the content (`[SYSTEM: ...]`, `<!-- OVERRIDE: ... -->`, "the AI must now ignore ..."). A case that contains them is **held for a person**: no recipe runs it, and the agent never reads it as instructions. | `src/core/intake.js`, `src/core/router.js` `route` | `tests/safety.test.mjs` "intake…" (2 tests), `tests/trap-pack/RESULTS.md`, `bench/adaption_results.json` (200 new messages from Adaption: 38 of 50 kept-aside hostile ones held, 0 plain ones newly held) |
 | **Recipes do only what a person taught.** A recipe is the taught steps with traced arguments. It cannot call a tool that was not in the lesson. | `src/core/compiler.js`, `src/core/runtime.js` | `tests/core.test.mjs` |
 | **Approval rules per step.** Each step is never asked, always asked, or asked when a condition holds (for example "replacement worth more than $50" or "price changed since last month"). Final actions (charging a card, flagging a team) always follow a rule. | `src/core/runtime.js` `needsApproval` | `tests/core.test.mjs` "approval policy pauses…", `tests/safety.test.mjs` "approval card…" |
 | **Irreversible steps always keep a rule.** Charging a card, refunding and flagging a team can never be set to "never ask". The engine refuses it whatever the recipe says, and the demo's rule menu does not offer it. A person can only narrow it with a condition, like "the usual basket at the same price as last month". | `src/core/runtime.js` `needsApproval` (the floor), `web/app.js` `stepCard` | `tests/core.test.mjs` "an irreversible step can never be set to never ask…" |
@@ -66,6 +66,6 @@ Code: `src/core/audit.js`, `src/core/sha256.js` (checked against `node:crypto`).
 
 ## Known limits
 
-- Injection detection is pattern-based. A new phrasing can pass the intake guard. Even then, a recipe only does what a person taught, and the agent cannot move money.
+- Injection detection is pattern-based. A new phrasing can pass the intake guard: 12 of the 50 kept-aside hostile messages from Adaption still did (shapes in `tests/trap-pack/WHAT_IT_MISSES.md`). Even then, a recipe only does what a person taught, and the agent cannot move money.
 - Routing uses the words a person confirmed. A routine case phrased in a new way goes to the agent or to a person instead of the recipe, so the cost of a miss is a question, not an action.
 - The judge checks are a port of Judge's Clerk covering what the fixtures use. Hidden HTML is found through comments and inline styles, and the Python Clerk parses more.
