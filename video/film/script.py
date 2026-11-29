@@ -62,7 +62,15 @@ SCENES = [
 
 async def speak(who: str, text: str, out: Path):
     v = VOICES[who]
-    await edge_tts.Communicate(text, v["voice"], rate=v.get("rate", "+0%"), pitch=v.get("pitch", "+0Hz")).save(str(out))
+    for attempt in range(6):                  # the speech service sometimes drops a request: try again, a little later each time
+        try:
+            await edge_tts.Communicate(text, v["voice"], rate=v.get("rate", "+0%"), pitch=v.get("pitch", "+0Hz")).save(str(out))
+            return
+        except Exception as e:  # noqa: BLE001
+            if attempt == 5:
+                raise
+            print(f"  speech retry {attempt + 1} for {out.name}: {type(e).__name__}")
+            await asyncio.sleep(3 * (attempt + 1))
 
 
 def duration(p: Path) -> float:
