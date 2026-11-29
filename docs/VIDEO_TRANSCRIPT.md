@@ -1,29 +1,33 @@
 # Demo video transcript
 
-Narration (voice: Ava, text to speech). The picture is the real web demo, driven by a script in GitHub Actions (`.github/workflows/video.yml`), with nobody at the keyboard. Numbers are filled in from `bench/*.json`.
+Two text-to-speech voices: Jennifer Evangelista (Ava) opens and closes; Fetchy the pup (Andrew) shows the demo. The picture is the real web demo, driven by a script in GitHub Actions (`.github/workflows/video.yml`), with nobody at the keyboard. Numbers are filled in from `bench/*.json`, the test run and `tests/trap-pack/RESULTS.md`.
 
-**0:00** This is Fetch, running live. Batatinha's usual basket just went out by itself: zero tokens, in under a millisecond.
+**0:00** Jennifer Evangelista: Tired of repetitive tasks? You handed them to AI, and it burned a mountain of tokens, every single time? Your problems are over. Meet Fetch.
 
-**0:09** I'm Jennifer Evangelista. A small pet shop owner answers the same messages all day. A volunteer hackathon judge runs the same checks on every repo. An AI agent could do it, but it pays thousands of tokens, every single time.
+**0:10** Jennifer Evangelista: Hi, I'm Jennifer Evangelista, and I created Fetch. Your repeat tasks, handled.
 
-**0:25** So you show Fetch once. The owner fixes one late order with her usual buttons, and every click is saved as a typed action.
+**0:17** Fetchy: Woof! I'm Fetchy, and I'll show you around. Meet Ana. Every month she orders the same basket for her cat, Vegeta. It's ninety percent the same; sometimes she adds a toy. Fetch does all that repeat work for you. Safely, of course.
 
-**0:35** Code turns it into a recipe and traces where every value comes from. What code can't prove becomes a question, answered once.
+**0:32** Fetchy: Step one. The owner handles Ana's order once, with the buttons she already uses. Fetch writes down every click: which tool, which values, what came back.
 
-**0:46** Before it goes live, it replays old orders. Eight of ten match, and each difference comes with its reason.
+**0:42** Fetchy: Step two. Code, not AI, turns those clicks into a recipe in under a millisecond, and shows where every value comes from. Where it isn't sure, it asks once.
 
-**0:54** Then it runs alone, with nobody at the keyboard. Late orders, wrong items, Batatinha's usual: done by recipe. A replacement over fifty dollars waits for the owner. One click.
+**0:53** Fetchy: Step three. Before going live, Fetch replays Vegeta's last six months. Five match exactly, extra toys included. The sixth was a birthday discount the owner gave by hand, and Fetch shows why.
 
-**1:07** A message that tries to give the AI orders is held for a person. Nothing in it is followed.
+**1:05** Fetchy: Step four. It runs alone. Ana's basket, plus this month's squeaky duck: done by the recipe, from that one example. A fifty-nine dollar replacement waits for the owner. One click.
 
-**1:15** And the angry customer nobody taught? The agent answers calmly. It can't promise money. It prepares three options, priced by code, and the owner picks one. The decision stays with her.
+**1:18** Fetchy: Why zero tokens? That's our big difference. An AI agent reads every message and reasons through every step, again and again: 13,573 tokens and 14.5 seconds per case. Fetch already learned the steps, so a repeat is just code. Zero tokens. Zero dollars.
 
-**1:30** Same Fetch. Same safety. From pet food to pull requests. A judge pre-checks one repo once, with the checks from my Judge's Clerk. Now every submission gets a card, even the one hiding a note that asks AI judges for ten out of ten. Fetch checks facts. Judges score.
+**1:38** Fetchy: Something new? A message that tries to give the AI orders is held for a person. A customer nobody taught gets the AI agent, with options priced by code. The owner decides.
 
-**1:49** Stop all halts everything, mid-call: from a button, Control C, or another terminal. Nothing restarts until a person says so.
+**1:49** Fetchy: You think it's only for simple, everyday tasks? No! It handles technical work too. Yes, you, judge! Show it your checks on one repo, once. Now every submission gets a card with evidence, even the one hiding a note that begs AI judges for ten out of ten. Fetch checks facts. Judges score.
 
-**1:59** Every step lands in a hash-chained audit trail, with replay.
+**2:08** Fetchy: Same Fetch. Same safety. Stop all halts everything mid-call, in 1.3 milliseconds. And every step goes into an audit trail that catches any edit.
 
-**2:06** The numbers, all measured. A repeat case by recipe: zero tokens and 0.07 milliseconds. The same case by an AI agent: 13,573 tokens and 14.5 seconds. Twenty five of thirty old cases matched before going live. Stop all lands in 1.3 milliseconds. And it costs nothing to run.
+**2:19** Fetchy: And the judging criteria? Autonomy: it runs alone, from message to result. Usefulness: real weekly work, for a shop and a judge. Reliability: it tests on the past, asks when unsure, and stops clean. Engineering: tested code, and every part in the architecture diagram. Demo: you're watching it, live.
 
-**2:30** Fetch. Your repeat tasks, handled. Less repeating. More living.
+**2:39** Fetchy: Zero tokens per repeat. 25 of 30 old cases matched before going live. And it runs free, right in your browser.
+
+**2:48** Jennifer Evangelista: Fetch. Your repeat tasks, handled. Less repeating. More living.
+
+On screen with the criteria, as five buttons: Autonomy 30%, Usefulness 25%, Reliability 20%, Engineering 15%, Demo 10%, each with its proof.
