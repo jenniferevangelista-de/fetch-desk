@@ -19,7 +19,7 @@
 
 ## The problem
 
-Everyone repeats the same tasks. A small online pet shop answers "my order is late", "you sent the wrong item" and "the usual for Batatinha, please" every week. A volunteer hackathon judge runs the same checks on every repo before reading it. An AI agent can do these, but it pays thousands of tokens and seconds on each one, every single time, and it can be talked into giving money away.
+Everyone repeats the same tasks. A small online pet shop answers "my order is late", "you sent the wrong item" and "the usual for Vegeta, please" every week. A volunteer hackathon judge runs the same checks on every repo before reading it. An AI agent can do these, but it pays thousands of tokens and seconds on each one, every single time, and it can be talked into giving money away.
 
 ## The same cycle, in both cases
 
@@ -32,7 +32,7 @@ Everyone repeats the same tasks. A small online pet shop answers "my order is la
 7. **You approve what is sensitive.** One click on an approval card (Approve, Edit or Skip), and the recipe finishes from the exact step where it stopped.
 8. **Kill switch and audit trail.** Stop all halts everything mid-call. Every step is hash-chained and can be replayed.
 
-**Case 1, everyday work: the pet shop owner.** Late order, wrong item and Batatinha's usual basket are done by recipe. A $59 replacement waits for the owner. A message that tells "the AI assistant" to refund everything is held for a person. The angry customer writing in capitals goes to the agent, which answers with patience and offers three priced options; the owner picks one.
+**Case 1, everyday work: the pet shop owner.** Late order, wrong item and Vegeta's usual basket are done by recipe. A $59 replacement waits for the owner. A message that tells "the AI assistant" to refund everything is held for a person. The angry customer writing in capitals goes to the agent, which answers with patience and offers three priced options; the owner picks one.
 
 **Same Fetch. Same safety. From pet food to pull requests.**
 

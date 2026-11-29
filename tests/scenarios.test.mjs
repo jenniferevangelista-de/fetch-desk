@@ -55,7 +55,7 @@ test('pet shop inbox: routine cases run without AI, exceptions wait, the angry o
   assert.ok(replies.some((t) => /Bolinha/.test(t) && /PAWS-/.test(t)), 'Bruno is 5 days late: coupon');
   assert.ok(replies.some((t) => /Nescau/.test(t) && !/PAWS-/.test(t)), 'Pedro is 2 days late: no coupon');
   assert.ok(replies.every((t) => !/undefined|\{|\}/.test(t)));
-  assert.equal(tb.ctx.db.charges.length, 1, 'only Batatinha was charged; Mel waits for the owner');
+  assert.equal(tb.ctx.db.charges.length, 1, 'only Vegeta was charged; Mel waits for the owner');
   assert.ok(verify(audit.entries).ok);
 });
 

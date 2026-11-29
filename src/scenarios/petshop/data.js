@@ -17,7 +17,7 @@ export const CATALOG = {
 };
 
 export const CUSTOMERS = {
-  c01: { name: 'Ana Bell', first_name: 'Ana', pet: 'Batatinha', pet_kind: 'cat' },
+  c01: { name: 'Ana Bell', first_name: 'Ana', pet: 'Vegeta', pet_kind: 'cat' },
   c02: { name: 'Carla Moreau', first_name: 'Carla', pet: 'Paçoca', pet_kind: 'cat' },
   c03: { name: 'Rafael Ortiz', first_name: 'Rafael', pet: 'Pipoca', pet_kind: 'dog' },
   c04: { name: 'Bruno Klein', first_name: 'Bruno', pet: 'Bolinha', pet_kind: 'dog' },

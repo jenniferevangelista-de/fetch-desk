@@ -1,15 +1,17 @@
 """Make the Fetch demo video. Runs in GitHub Actions (.github/workflows/video.yml), never on a laptop.
 
 Same pattern as the Night Guard tour: the real app, recorded in a real browser, sits in a frame; the
-chapter title, a measured number and the Fetch pup (who narrates) sit beside it; subtitles sit under it.
-Funkorama plays under the voice and ducks while she talks. Effects are tonal only (no hiss). 48 kHz.
+chapter title, a measured number and Fetchy the pup sit beside it; subtitles sit under it.
+Funkorama plays under the voices and ducks while they talk. Effects are tonal only (no hiss). 48 kHz.
 
-  1. Ava narration per scene (edge-tts). Every number comes from bench/*.json, never typed in.
-  2. The pup and the ball, drawn by the browser from the site's own SVG.
+  1. Two voices (edge-tts): Jennifer opens and closes (Ava), Fetchy the pup shows the demo (Andrew).
+     Every number comes from bench/*.json, the test run and the Trap Pack results, never typed in.
+  2. The pup, the ball, the pointing hand and the architecture diagram, drawn by the browser.
   3. Headed Chromium on a virtual display plays the demo on the timeline; ffmpeg records the screen.
   4. Each final frame: the recording in its frame, plus title, number, pup and subtitles (Pillow).
-     It opens on a title card (nothing starts cut) and ends on a closing card.
-  5. Mix: voice, ducked music, tonal effects; loudness normalised.
+     It opens on a title card (nothing starts cut), shows the judging criteria as five buttons,
+     and ends on a closing card.
+  5. Mix: voices, ducked music, tonal effects; loudness normalised.
 
 Usage: python video/make_video.py <out-dir>
 """
@@ -67,6 +69,11 @@ cases = sorted(c["median_ms"] for c in rec["recipe_cases"] if "median_ms" in c)
 recipe_ms = cases[len(cases) // 2]
 bt_same = sum(b["same"] for b in rec["backtest"])
 bt_all = sum(b["compared"] for b in rec["backtest"])
+# tests that pass on this commit (the workflow runs them first) and the Trap Pack result
+_tests = Path(os.environ.get("FETCH_TESTS", "/tmp/tests.tap"))
+TESTS = int(m.group(1)) if _tests.exists() and (m := re.search(r"^# pass (\d+)", _tests.read_text(encoding="utf-8"), re.M)) else None
+_tp = re.search(r"Result: (\d+)/(\d+) files handled safely", (ROOT / "tests" / "trap-pack" / "RESULTS.md").read_text(encoding="utf-8"))
+TRAP = f"{_tp.group(1)}/{_tp.group(2)}" if _tp else None
 FILL = {
     "recipe_big": f"{recipe_ms:.2f} ms",
     "agent_tok_big": f"{int(agent['median_tokens']):,}",
@@ -86,12 +93,16 @@ SCENES = SCRIPT["scenes"]
 
 
 # ------------------------------------------------------------------ 1. narration, sentence timings, timeline
+VOICES = SCRIPT["voices"]
+
+
 async def speak(i: int, sc: dict) -> list:
     import edge_tts
+    v = VOICES[sc["who"]]
     try:
-        comm = edge_tts.Communicate(sc["text"], SCRIPT["voice"], rate=SCRIPT["rate"], boundary="SentenceBoundary")
+        comm = edge_tts.Communicate(sc["text"], v["voice"], rate=v["rate"], pitch=v.get("pitch", "+0Hz"), boundary="SentenceBoundary")
     except TypeError:
-        comm = edge_tts.Communicate(sc["text"], SCRIPT["voice"], rate=SCRIPT["rate"])
+        comm = edge_tts.Communicate(sc["text"], v["voice"], rate=v["rate"], pitch=v.get("pitch", "+0Hz"))
     audio, marks = bytearray(), []
     async for ch in comm.stream():
         if ch["type"] == "audio":
@@ -131,8 +142,8 @@ for i, sc in enumerate(SCENES):
     if i == len(SCENES) - 1:
         length = lead + d + 2.4                       # the closing card holds after the last word
     sents = [(t + lead + a, t + lead + b, s) for a, b, s in sentences(sc["text"], MARKS[i], d)]
-    timeline.append({"id": sc["id"], "i": i, "start": t, "end": t + length, "voice_at": t + lead, "narr": d, "sents": sents,
-                     "title": sc.get("title"), "stat": sc.get("stat"), "file": OUT / f"seg{i}.mp3"})
+    timeline.append({"id": sc["id"], "i": i, "who": sc["who"], "start": t, "end": t + length, "voice_at": t + lead, "narr": d,
+                     "sents": sents, "title": sc.get("title"), "stat": sc.get("stat"), "file": OUT / f"seg{i}.mp3"})
     t += length
 TOTAL = round(t, 2)
 S = {s["id"]: s for s in timeline}
@@ -145,8 +156,18 @@ def sent_start(scene: str, k: int) -> float:
 
 
 INTRO_END = S["hello"]["start"]
-ENDCARD = next(a for a, _, s in S["close"]["sents"] if s.startswith("Fetch"))
-CLOSING = next(a for a, _, s in S["close"]["sents"] if s.startswith("Less repeating"))
+ENDCARD = S["outro"]["voice_at"]
+CLOSING = next(a for a, _, s in S["outro"]["sents"] if s.startswith("Less repeating"))
+# "Yes, you, judge!": a hand points at the viewer
+HAND = next(((a, b) for a, b, s in S["judge"]["sents"] if s.startswith("Yes, you")), None)
+# the five judging criteria light up, each when Fetchy names it
+CRITERIA = [("Autonomy", "30%"), ("Usefulness", "25%"), ("Reliability", "20%"), ("Engineering", "15%"), ("Demo", "10%")]
+_cs = S["criteria"]
+CRIT_T = []
+for k, (label, _) in enumerate(CRITERIA):
+    hit = next((a for a, _, s in _cs["sents"] if s.startswith(label)), None)
+    CRIT_T.append(hit if hit is not None else _cs["voice_at"] + _cs["narr"] * (k + 1) / (len(CRITERIA) + 1))
+CRIT_END = S["close"]["start"]
 
 # subtitles: one sentence at a time; a long one is split at a comma, a colon or a semicolon near its middle
 CAPS = []
@@ -164,12 +185,22 @@ for k in range(len(CAPS) - 1):                       # no flicker between subtit
     if CAPS[k + 1][0] - CAPS[k][1] < 0.6:
         CAPS[k] = (CAPS[k][0], CAPS[k + 1][0], CAPS[k][2])
 
+# the transcript that goes in docs/VIDEO_TRANSCRIPT.md
+_tr = ["# Demo video transcript", "",
+       "Two text-to-speech voices: Jennifer Evangelista (Ava) opens and closes; Fetchy the pup (Andrew) shows the demo. "
+       "The picture is the real web demo, driven by a script in GitHub Actions (`.github/workflows/video.yml`), with nobody at "
+       "the keyboard. Numbers are filled in from `bench/*.json`, the test run and `tests/trap-pack/RESULTS.md`.", ""]
+for s in timeline:
+    _tr += [f"**{int(s['start'] // 60)}:{int(s['start'] % 60):02d}** {VOICES[s['who']]['name']}: {SCENES[s['i']]['text']}", ""]
+_tr += ["On screen with the criteria, as five buttons: " + ", ".join(f"{a} {b}" for a, b in CRITERIA) + ", each with its proof.", ""]
+(OUT / "VIDEO_TRANSCRIPT.md").write_text(chr(10).join(_tr), encoding="utf-8")
+
 # ------------------------------------------------------------------ 2. what happens on screen, and when
 F = "window.fetchDemo"
 PRESS = f"await {F}.press()"
 ACTS = {
     "hello": [(0.4, "document.querySelector('#again').click()")],
-    "story": [(6.4, f"{F}.per.petshop.lesson = 0; {F}.go('teach', {{ scroll: true }})")],
+    "story": [(7.2, f"{F}.per.petshop.lesson = 0; {F}.go('teach', {{ scroll: true }})")],
     "teach": [(0.3, PRESS)],
     "recipe": [(0.2, PRESS), (5.4, PRESS)],
     "backtest": [(0.2, PRESS), (1.9, PRESS), (7.2, f"{F}.focusEl('.bt-table tr.different') || {F}.focusEl('.bt-table')")],
@@ -227,6 +258,15 @@ with sync_playwright() as pw:
     for w in (150, 230):
         art.set_content(f"<body style='margin:0;background:transparent'>{BALL.format(w=w)}</body>")
         sprites[("ball", w)] = Image.open(io.BytesIO(art.locator("svg").screenshot(omit_background=True))).convert("RGBA")
+    # the hand that points at the judge (emoji "index pointing at the viewer"), and the architecture diagram
+    art.set_content("<body style='margin:0;background:transparent'><span id='h' style=\"display:inline-block;font-size:300px;"
+                    "line-height:1.2;font-family:'Noto Color Emoji','Segoe UI Emoji','Apple Color Emoji',sans-serif\">"
+                    "\U0001FAF5</span></body>")
+    hand_im = Image.open(io.BytesIO(art.locator("#h").screenshot(omit_background=True))).convert("RGBA")
+    sprites["hand"] = hand_im.crop(hand_im.getbbox() or (0, 0, hand_im.width, hand_im.height))
+    arch_svg = (ROOT / "docs" / "architecture.svg").read_text(encoding="utf-8").replace("<svg ", "<svg width='1200' height='525' ", 1)
+    art.set_content(f"<body style='margin:0;background:#fff'>{arch_svg}</body>")
+    sprites["arch"] = Image.open(io.BytesIO(art.locator("svg").screenshot())).convert("RGBA")
     art.close()
 
     if not PREVIEW:
@@ -334,16 +374,20 @@ def base():
     return im
 
 
-# mouth from the voice track, one value per video frame
+# the voices; the pup's mouth follows only his own voice, one value per video frame
 N = int(TOTAL * SR)
 voice = np.zeros(N)
+pupv = np.zeros(N)
 for s in timeline:
     a = load(s["file"])
+    a = a / (np.abs(a).max() + 1e-9) * 0.92
     i = int(s["voice_at"] * SR)
     j = min(N, i + len(a))
-    voice[i:j] += a[: j - i] / (np.abs(a).max() + 1e-9) * 0.92
+    voice[i:j] += a[: j - i]
+    if s["who"] == "pup":
+        pupv[i:j] += a[: j - i]
 hop = SR // FPS
-ENV = np.array([math.sqrt(float(np.mean(voice[k:k + hop] ** 2))) for k in range(0, N, hop)])
+ENV = np.array([math.sqrt(float(np.mean(pupv[k:k + hop] ** 2))) for k in range(0, N, hop)])
 ENV = ENV / (ENV.max() * 0.55 + 1e-9)
 
 
@@ -406,7 +450,107 @@ def column(im, d, t, s):
             for ln in wrap(d, small, fs, 420):
                 d.text((CX, y + so), ln, font=fs, fill=SOFT, anchor="mt")
                 y += 40
-    pup(im, t, CX, H - 26)
+    if s["who"] == "jenni":                            # Jennifer speaks: her name, not the pup
+        a = ease((dt - 0.3) / 0.45)
+        ny = 880 + int(26 * (1 - a))
+        d.text((CX, ny), VOICES["jenni"]["name"], font=font("display", 44), fill=WHITE, anchor="mm")
+        d.text((CX, ny + 54), "created Fetch", font=font("regular", 32), fill=SOFT, anchor="mm")
+        return
+    drop = int(400 * (1 - ease(dt / 0.55))) if s["id"] == "story" else 0     # Fetchy jumps in
+    pup(im, t, CX, H - 26 + drop)
+    if s["id"] == "story" and 0.45 < dt < 7.5:         # his name tag, while he says hello
+        f = font("bold", 32)
+        tw = d.textlength(VOICES["pup"]["name"], font=f)
+        py = 690 + drop + int(20 * (1 - ease((dt - 0.45) / 0.3)))
+        d.rounded_rectangle((CX - tw / 2 - 28, py - 27, CX + tw / 2 + 28, py + 27), 27, fill=LIME)
+        d.text((CX, py), VOICES["pup"]["name"], font=f, fill=INK, anchor="mm")
+
+
+def ease_back(p):
+    p = max(0.0, min(1.0, p))
+    c1 = 1.70158
+    return 1 + (c1 + 1) * (p - 1) ** 3 + c1 * (p - 1) ** 2
+
+
+def hand(im, t):
+    """'Yes, you, judge!': a big hand pops out of the demo and points at the viewer."""
+    if not HAND or not (HAND[0] <= t < HAND[1] + 0.7):
+        return
+    p = t - HAND[0]
+    out = 1 - ease((t - (HAND[1] + 0.4)) / 0.3)
+    im.alpha_composite(Image.new("RGBA", (FW, FH), INK + (int(120 * out),)), (FX, FY))
+    s = 0.55 + 0.45 * ease_back(p / 0.4)
+    if p > 0.4:                                        # two little pokes
+        s *= 1 + 0.05 * math.sin((p - 0.4) * 2 * math.pi * 2.4) * max(0.0, 1 - (p - 0.4) / 1.4)
+    hd = sprites["hand"]
+    size = max(8, int(460 * s))
+    hh = hd.resize((size, max(8, int(size * hd.height / hd.width))), Image.LANCZOS)
+    if out < 1:
+        hh.putalpha(hh.split()[3].point(lambda v: int(v * out)))
+    im.alpha_composite(hh, (int(FX + FW / 2 - hh.width / 2), int(FY + FH / 2 - hh.height / 2)))
+
+
+CARD_BG, CARD_LINE, MUTED = (247, 249, 252), (226, 232, 240), (92, 106, 122)
+PROOF = [
+    ("1 example", "then it runs alone, from message to result: 0 tokens, nobody at the keyboard"),
+    ("2 real jobs", "a pet shop's week of orders and a judge's repo checks, both in the live demo"),
+    (f"{bt_same}/{bt_all}", "past cases matched before going live" + (f"; Trap Pack {TRAP} handled safely" if TRAP else "")
+     + ". Unsure? It asks, or stops clean."),
+    (None, (f"{TESTS} tests pass on every push. " if TESTS else "Tests run on every push. ") + "README, AGENT.md and SAFETY.md in the repo."),
+    ("Live", f"{URL}: a real run, right in your browser"),
+]
+
+
+def criteria_card(im, t):
+    """The five judging criteria as five simple buttons; each lights up with its proof when Fetchy names it."""
+    a0, a1 = S["criteria"]["start"], CRIT_END
+    if not (a0 <= t < a1):
+        return
+    vis = ease((t - a0) / 0.35) * (1 - ease((t - (a1 - 0.35)) / 0.35))
+    card = Image.new("RGBA", (FW, FH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(card)
+    d.rounded_rectangle((0, 0, FW, FH), 16, fill=CARD_BG + (255,))
+    d.text((64, 46), "How Fetch meets the judging criteria", font=font("display", 52), fill=INK, anchor="lt")
+    d.text((64, 114), "The Agentware rubric, weight by weight", font=font("regular", 28), fill=MUTED, anchor="lt")
+    x0, gap, bh, by = 64, 18, 104, 168
+    bw = (FW - 2 * x0 - 4 * gap) / 5
+    lit = [t >= c for c in CRIT_T]
+    cur = max((k for k in range(5) if lit[k]), default=None)
+    for k, (label, weight) in enumerate(CRITERIA):
+        bx = x0 + k * (bw + gap)
+        on = lit[k]
+        d.rounded_rectangle((bx, by, bx + bw, by + bh), 26, fill=LIME if on else (231, 236, 242),
+                            outline=INK if k == cur else None, width=4)
+        d.text((bx + bw / 2, by + bh / 2 - 17), label, font=font("bold", 30), fill=INK if on else MUTED, anchor="mm")
+        d.text((bx + bw / 2, by + bh / 2 + 22), weight, font=font("regular", 28), fill=INK if on else MUTED, anchor="mm")
+        if on:                                         # a little "done" badge on the corner
+            cx, cy = bx + bw - 4, by + 4
+            d.ellipse((cx - 19, cy - 19, cx + 19, cy + 19), fill=INK)
+            d.line([(cx - 9, cy + 1), (cx - 3, cy + 8), (cx + 10, cy - 7)], fill=LIME, width=5, joint="curve")
+    px, py, pw, ph = x0, by + bh + 26, FW - 2 * x0, FH - (by + bh + 26) - 14
+    d.rounded_rectangle((px, py, px + pw, py + ph), 24, fill=WHITE + (255,), outline=CARD_LINE, width=2)
+    if cur is not None:
+        q = ease((t - CRIT_T[cur]) / 0.3)
+        oy = int(18 * (1 - q))
+        big, small = PROOF[cur]
+        if big is None:                                # engineering: the architecture diagram itself
+            arch = sprites["arch"]
+            aw = 1100
+            ai = arch.resize((aw, int(aw * arch.height / arch.width)), Image.LANCZOS)
+            card.alpha_composite(ai, (int(px + (pw - aw) / 2), int(py + 12 + oy)))
+            d.text((px + pw / 2, py + 12 + ai.height + 14 + oy), small, font=font("bold", 30), fill=INK, anchor="mt")
+        else:
+            cy = py + ph / 2 - 40 + oy
+            d.text((px + pw / 2, cy - 40), big, font=font("display", 150), fill=INK, anchor="mm")
+            d.rounded_rectangle((px + pw / 2 - 110, cy + 48, px + pw / 2 + 110, cy + 60), 6, fill=LIME)
+            fs = font("regular", 36)
+            fy = cy + 92
+            for ln in wrap(d, small, fs, pw - 220):
+                d.text((px + pw / 2, fy), ln, font=fs, fill=(60, 74, 90), anchor="mt")
+                fy += 48
+    if vis < 1:
+        card.putalpha(card.split()[3].point(lambda v: int(v * vis)))
+    im.alpha_composite(card, (FX, FY + int(24 * (1 - vis))))
 
 
 def intro_card(t):
@@ -463,8 +607,8 @@ def end_card(t):
         q = ease((t - CLOSING) / 0.4)
         d.text((W / 2, 680 + 24 * (1 - q)), "Less repeating. More living.", font=font("display", 84), fill=LIME, anchor="mm")
     fs = font("regular", 23)
-    y = 905
-    for ln in wrap(d, CREDIT_IDEA, fs, 1500) + [CREDIT_MUSIC]:
+    y = 871
+    for ln in [f"Made by {VOICES['jenni']['name']}"] + wrap(d, CREDIT_IDEA, fs, 1500) + [CREDIT_MUSIC]:
         d.text((W / 2, y), ln, font=fs, fill=SOFT, anchor="mm")
         y += 34
     pup(im, t, W - 190, 860)
@@ -479,6 +623,8 @@ def frame(t):
     im = base().copy()
     d = ImageDraw.Draw(im)
     column(im, d, t, scene_at(t))
+    hand(im, t)
+    criteria_card(im, t)
     caption(d, t)
     if t < INTRO_END + 0.5:                            # the title card slides up and the demo shows through
         im.alpha_composite(card.crop((0, int(H * ease((t - INTRO_END) / 0.5)), W, H)), (0, 0))
@@ -547,6 +693,12 @@ for c in CLICKS:
 add(sfx, ENDCARD, chime(880), 0.36)
 add(sfx, ENDCARD + 0.14, chime(1318.5), 0.34)
 add(sfx, CLOSING + 0.1, chime(1760, 1.4), 0.3)
+if HAND:                                               # the hand pops out: pop and a bright chime
+    add(sfx, HAND[0], pop(), 0.55)
+    add(sfx, HAND[0] + 0.06, chime(1318.5, 0.7), 0.3)
+for k, c in enumerate(CRIT_T):                         # each criterion button lights up
+    add(sfx, c, click(), 0.45)
+    add(sfx, c + 0.02, chime(880 * 2 ** (k / 12 * 2), 0.5), 0.16)
 
 music = load(ROOT / "video" / "music" / "Funkorama.mp3")
 while len(music) < N:
@@ -575,8 +727,9 @@ if PREVIEW:
         shot = Image.open(os.environ["FETCH_PREVIEW_SHOT"]).convert("RGB")
     bg = Image.new("RGBA", (W, H), INK + (255,))
     bg.paste(shot.resize((FW, FH)), (FX, FY))
-    for sec in (0.6, s1 + 1.5, s2 + 0.5, s3 + 0.8, INTRO_END + 0.25, S["hello"]["start"] + 3, S["story"]["start"] + 3,
-                S["why"]["start"] + 3, S["judge"]["start"] + 3, ENDCARD + 0.3, CLOSING + 1):
+    for sec in (0.6, s1 + 1.5, s3 + 0.8, S["hello"]["start"] + 3, S["story"]["start"] + 0.3, S["story"]["start"] + 3,
+                S["why"]["start"] + 3, HAND[0] + 0.25, HAND[0] + 0.8, CRIT_T[0] + 0.6, CRIT_T[2] + 0.6, CRIT_T[3] + 0.8,
+                CRIT_T[4] + 0.6, ENDCARD + 0.3, CLOSING + 1):
         im = bg.copy()
         im.alpha_composite(frame(sec))
         im.convert("RGB").save(OUT / f"preview_{sec:05.1f}.png")
@@ -599,8 +752,9 @@ ff.stdin.close()
 ff.wait()
 assert ff.returncode == 0, "encode failed"
 
-marks = [0.5, s1 + 1.5, s3 + 0.8, INTRO_END + 0.25] + [round(s["start"] + 4.5, 1) for s in timeline[1:]] + \
-        [round(s["start"] + s["end"], 1) / 2 for s in timeline[1:]] + [ENDCARD + 1, CLOSING + 1]
+marks = [0.5, s1 + 1.5, s3 + 0.8, INTRO_END + 0.25, S["story"]["start"] + 0.3] + [round(s["start"] + 4.5, 1) for s in timeline[1:]] + \
+        [round(s["start"] + s["end"], 1) / 2 for s in timeline[1:]] + [ENDCARD + 1, CLOSING + 1] + \
+        ([HAND[0] + 0.25, HAND[0] + 0.8] if HAND else []) + [c + 0.7 for c in CRIT_T]
 for sec in sorted(set(round(m, 1) for m in marks)):
     if sec < TOTAL:
         sh("ffmpeg", "-y", "-ss", str(sec), "-i", str(final), "-frames:v", "1", str(OUT / f"frame_{sec:05.1f}.png"))
