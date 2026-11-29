@@ -24,16 +24,20 @@ jobs:
           GRAPHIFY_BACKEND: none
         run: |
           graphify extract . --code-only --exclude "video/**" --exclude "web/voice/**" --exclude "docs/**" --exclude "tests/trap-pack/**"
+          graphify cluster-only .
+          graphify export html || true
           ls -la graphify-out
       - name: Call-flow view
         run: graphify export callflow-html || echo "callflow export not available in this version"
       - name: Sample questions against the graph
+        env:
+          GRAPHIFY_BACKEND: none
         run: |
           {
             echo '# Asking the graph'
             echo
             echo 'Real output of the Graphify CLI on this repository, from GitHub Actions.'
-            for q in 'path "route" "runAgent"' 'path "guardedCall" "withDisclosure"' 'path "run" "needsApproval"' 'explain "KillSwitch"' 'explain "AuditLog"' 'query "how does a case reach the AI agent?"'; do
+            for q in 'path "shift()" "runAgent()"' 'path "runAgent()" "checkReply()"' 'path "guardedCall()" "withDisclosure()"' 'path "src/core/runtime.js::run()" "needsApproval()"' 'explain "KillSwitch"' 'explain "AuditLog"' 'affected "src/core/guard.js::checkReply()"'; do
               echo
               echo "## graphify $q"
               echo
