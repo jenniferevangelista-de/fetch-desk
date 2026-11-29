@@ -12,7 +12,29 @@ Fetch is your autonomous agent for any task you repeat. The pet shop and the hac
 
 The app on the left has only buttons and results. **Fetchy**, the pup on the right, tells the story and explains each step, in text and in his own voice. Press the button, watch the steps run, and Fetch has learned. Or press **Guided demo** and Fetchy runs the whole thing for you.
 
-**Contents:** [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
+[![Fetch in numbers: 0 tokens and 0.06 ms per repeat case, Stop all in 1.3 ms, Trap Pack 20/20, backtest 25/30, US$ 0 to run repeats](docs/numbers.svg)](#in-numbers)
+
+**Contents:** [What makes Fetch different](#what-makes-fetch-different) · [Architecture](#architecture) · [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
+
+## What makes Fetch different
+
+Most agents call a model for every case. Each repeat costs tokens and seconds, and each repeat is a new chance to be talked into something. Fetch takes the model out of the loop for anything it has already been taught.
+
+1. **It compiles instead of re-reasoning.** A demonstration is recorded as typed tool calls (tool, values, result), not screen pixels. The compiler turns it into a recipe where every argument is traced to its source: the incoming message, an earlier step's result, a formula, a reply template, or a fixed value. A repeat then runs as plain code: 0 tokens, 0.06 ms median, the same answer every time.
+2. **It asks instead of guessing.** When code cannot prove where a value comes from (39.30 is both last month's total and today's quote), the compiler turns it into one question for a person, answered once and kept in the recipe.
+3. **It proves itself before going live.** A recipe replays past cases with every outside action simulated, and turns on only after that backtest. Each case that ends differently comes with its reason: 25 of 30 match, and the other 5 are explained.
+4. **The model only sees what is new, behind guards in code.** The router, which is code, sends an unknown case to Claude Opus 5.5 with read tools, a reply tool and a prepare-options tool. It has no tool that moves money, its replies are checked for money promises and always say they were written by AI, code prices every option, and a shift stops starting agent cases once it has spent US$ 1.
+5. **Safety lives in code, not in the prompt.** The intake guard runs before routing. Approval rules apply per step, and an irreversible step can never be set to "never ask". The kill switch cancels the call in flight. Every step goes into a hash-chained audit trail you can verify and replay.
+6. **Nothing to install.** Zero dependencies and Node 20. It works offline, and the same engine runs in the browser demo, the CLI shift and the MCP server.
+
+## Architecture
+
+![Fetch architecture: teach once with code only, then every case goes through the intake guard and the router to a recipe, the guarded AI agent or a person, with the kill switch and the audit trail watching everything](docs/architecture.svg)
+
+- **Once, when you teach.** Recorder, compiler, questions, rules and backtest are code only, with no model call. A recipe turns on only after its backtest.
+- **Every case.** The intake guard reads the case first, and the router (code, no model) picks one of three paths: a live recipe, the guarded AI agent for a new kind of case, or a person when the case is hostile or unknown.
+- **Where a person decides.** An exception in a recipe (a replacement over $50, a price that changed) waits on an approval card; the agent's options wait for a pick. After the click, the run resumes at the exact step where it stopped.
+- **Always on.** The kill switch and the audit trail cover every box. Each part, with its file and its test: [Under the hood](#under-the-hood-the-engineering-parts).
 
 ## In numbers
 
@@ -24,7 +46,7 @@ The app on the left has only buttons and results. **Fetchy**, the pup on the rig
 | Stop all | **1.3 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
 | Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear. Misses, file by file: the 5 broken-data files are not noticed | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), [WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
-| Tests | **35** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests | **36** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Cost to run | **US$ 0**: no model for repeats, no server, works offline | |
 
 ## The problem
@@ -91,8 +113,6 @@ After the judge's result, **See the big picture** puts both examples together: c
 ### 10. Fetchy tells the story, in text and voice
 Fetchy speaks English and Portuguese (Fetchinho in Portuguese), and his line changes with what you do: after you teach, after the backtest, when you stop everything, when a case is done. The voice is pre-recorded, so it needs nothing installed; **Voice on/off** turns it off, and **Hear it again** repeats the last line. **Guided demo** plays the pet shop, the judge and the big picture from start to end, with pause, next and exit.
 
-![Fetch architecture](docs/architecture.svg)
-
 ## Under the hood: the engineering parts
 
 Every part is plain JavaScript you can read end to end. Nothing needs installing; only the optional live agent loads the Anthropic SDK.
@@ -105,7 +125,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Router | Decides recipe, agent or person by code, with no model. | [src/core/router.js](src/core/router.js) | [tests/scenarios.test.mjs](tests/scenarios.test.mjs) |
 | Intake guard | Holds any case that gives orders to an AI, including hidden HTML, invisible Unicode, base64 or JSON. | [src/core/intake.js](src/core/intake.js) | Trap Pack 20/20, [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md) |
 | Runtime | Runs a recipe step by step, applies the approval rules and resumes from the exact step a person approved. | [src/core/runtime.js](src/core/runtime.js) | [tests/core.test.mjs](tests/core.test.mjs) |
-| Agent + guards | Only for new cases. It reads, replies and prepares options that code prices; it has no tool that moves money. | [src/core/agent.js](src/core/agent.js), [src/core/guard.js](src/core/guard.js) | [tests/safety.test.mjs](tests/safety.test.mjs) |
+| Agent + guards | Only for new cases. It reads, replies and prepares options that code prices; it has no tool that moves money, and every reply it sends says it was written by AI. | [src/core/agent.js](src/core/agent.js), [src/core/guard.js](src/core/guard.js) | [tests/safety.test.mjs](tests/safety.test.mjs) |
 | Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
