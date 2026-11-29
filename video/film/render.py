@@ -40,7 +40,13 @@ def main():
     speed = max(1.0, DUR / MAX_S)
     out = WORK / "fetch-film.mp4"
     vf = f"setpts=PTS/{speed:.4f}" if speed > 1 else "null"
-    af = (f"atempo={speed:.4f}," if speed > 1 else "") + "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
+    # Loudness -14 LUFS with ONE gain for the whole film (measured first), then a peak limiter at -1.5 dB. A dynamic
+    # loudnorm would lift the quiet parts, like the opening score, up to the voices: the mix's own balance is kept instead.
+    pre = f"atempo={speed:.4f}," if speed > 1 else ""
+    m = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(raw.with_suffix(".mkv")), "-vn", "-af", pre + "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+                        "-f", "null", "-"], capture_output=True, text=True).stderr
+    gain = -14.0 - float(json.loads(m[m.rindex("{"):m.rindex("}") + 1])["input_i"])
+    af = pre + f"volume={gain:.2f}dB,alimiter=limit=0.84:level=0,aresample=48000"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw.with_suffix(".mkv")), "-filter_complex", f"[0:v]{vf}[v];[0:a]{af}[a]",
                     "-map", "[v]", "-map", "[a]", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out)], check=True)
@@ -49,7 +55,7 @@ def main():
                                capture_output=True, text=True).stdout)
     ar = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", str(out)],
                         capture_output=True, text=True).stdout.strip()
-    print("film", round(dur, 2), "s, speed", round(speed, 3), "audio", ar, "Hz, rendered in", round(time.time() - t0), "s")
+    print("film", round(dur, 2), "s, speed", round(speed, 3), "audio", ar, "Hz, gain", round(gain, 2), "dB, rendered in", round(time.time() - t0), "s")
     assert dur <= 178.5, "the film is longer than 2:58"
 
     # review frames: the opening, the problem, every app scene, the real run, STOP, partners, criteria, the end
