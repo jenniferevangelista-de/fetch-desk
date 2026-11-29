@@ -137,8 +137,8 @@ python -m http.server 8000          # the web demo at http://localhost:8000 (any
 npm test                            # 35 tests
 ```
 
-- **Recorded agent runs.** `node cli.mjs run` replays the recorded real agent runs, so it needs no key and costs nothing.
-- **Live agent.** Copy `.env.example` to `.env`, set `ANTHROPIC_API_KEY`, run `npm install --no-save @anthropic-ai/sdk`, then add `--live-agent`.
+- **What runs live.** The recipes, the router, the intake guard, the approvals, the kill switch and the audit trail always run live, on every run. Only the two new cases that go to the AI agent are replays of recorded real runs by default, so `node cli.mjs run` needs no key and costs nothing.
+- **Live agent (optional).** It needs one key: `ANTHROPIC_API_KEY`, from any Anthropic API account with credit (the entry tier, Tier 1, is enough). Copy `.env.example` to `.env`, set the key, run `npm install --no-save @anthropic-ai/sdk`, then `node cli.mjs run --live-agent`. The two new cases go to Claude Opus 5.5: about 11,000 tokens, about US$ 0.15 a shift. `FETCH_MODEL` in `.env` picks another model.
 - **Other commands:**
   - `node cli.mjs verify|replay traces/<run>.jsonl`
   - `node cli.mjs trap-pack <dir>`

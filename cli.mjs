@@ -24,6 +24,18 @@ import * as pet from './src/scenarios/petshop/index.js';
 import * as jud from './src/scenarios/judge/index.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+// Read .env next to this file, so a key set as .env.example shows reaches the live agent.
+// Variables already set in the shell win. No dependencies, works on Node 20.0.
+for (const file of [join(ROOT, '.env'), join(process.cwd(), '.env')]) {
+  if (!existsSync(file)) continue;
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!m) continue;
+    const value = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (value && process.env[m[1]] === undefined) process.env[m[1]] = value;
+  }
+}
+const MODEL = process.env.FETCH_MODEL || 'claude-opus-5-5';
 const STATE = join(process.cwd(), '.fetch');
 const STOP = join(STATE, 'STOP');
 const [, , cmd = 'help', ...rest] = process.argv;
@@ -95,7 +107,15 @@ const SCEN = {
 };
 
 async function liveLLM() {
-  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  if (!process.env.ANTHROPIC_API_KEY) {
+    console.error('--live-agent needs ANTHROPIC_API_KEY: copy .env.example to .env and set it (or export it in this shell).');
+    process.exit(2);
+  }
+  let Anthropic;
+  try { ({ default: Anthropic } = await import('@anthropic-ai/sdk')); } catch {
+    console.error('--live-agent needs the Anthropic SDK: npm install --no-save @anthropic-ai/sdk');
+    process.exit(2);
+  }
   const client = new Anthropic();
   return (req) => client.messages.create(req);
 }
@@ -144,7 +164,7 @@ async function shift() {
         if (!llm) outcome = 'new kind of case: queued for a person (no agent run available)';
         else {
           try {
-            const a = await runAgent({ llm, model: llmLive ? 'claude-opus-5-5' : rec.model, system: S.system, toolbox: tb, prompt: rec?.prompt || JSON.stringify(m.trigger), audit, kill });
+            const a = await runAgent({ llm, model: llmLive ? MODEL : rec.model, system: S.system, toolbox: tb, prompt: rec?.prompt || JSON.stringify(m.trigger), audit, kill });
             const tokens = llmLive ? a.tokens : rec.tokens;
             totals.tokens += tokens;
             outcome = `agent (${llmLive ? 'live' : 'recorded run'}, ${tokens} tokens): ${tb.ctx.pendingOptions ? tb.ctx.pendingOptions.options.length + ' priced options wait for a person' : 'asked a person'}`;
@@ -162,6 +182,7 @@ async function shift() {
   audit.write('shift_end', { status: kill.engaged ? 'stopped' : 'finished', ms: Math.round(now() - t0), ...totals });
   const v = verify(audit.entries);
   console.log(`\n${kill.engaged ? 'STOPPED' : 'finished'}: ${totals.cases} cases, ${totals.recipe} by recipe (0 tokens), ${totals.waiting} waiting for a person, ${totals.person} held, ${totals.agent} to the agent. Trace ${relative(process.cwd(), file)} (${v.ok ? 'chain intact' : 'chain BROKEN'}, ${audit.entries.length} entries).`);
+  if (!llmLive && totals.agent) console.log('Recipes ran live; the agent replayed recorded real runs. For live agent calls: set ANTHROPIC_API_KEY in .env and add --live-agent (see README, Run it).');
   close();
   if (mon && flag('hold')) await new Promise((r) => setTimeout(r, Number(flag('hold')) * 1000));
   mon?.close();
