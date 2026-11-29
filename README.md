@@ -157,7 +157,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
 | Tests + CI | 38 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
-| Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 621 nodes, 1,474 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
+| Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 622 nodes, 1,478 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
 
 ### Partner tool: Graphify
 

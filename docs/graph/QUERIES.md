@@ -50,7 +50,7 @@ Connections (15):
   <-- core.test.mjs [imports] [EXTRACTED] tests/core.test.mjs:L6
   <-- recipe_bench.mjs [imports] [EXTRACTED] bench/recipe_bench.mjs:L10
   <-- server.mjs [imports] [EXTRACTED] mcp/server.mjs:L12
-  <-- measureHere() [calls] [EXTRACTED] web/app.js:L357
+  <-- measureHere() [calls] [EXTRACTED] web/app.js:L363
   <-- killswitch.js [contains] [EXTRACTED] src/core/killswitch.js:L14
   --> .engage() [method] [EXTRACTED] src/core/killswitch.js:L30
   <-- armKill() [calls] [EXTRACTED] cli.mjs:L61

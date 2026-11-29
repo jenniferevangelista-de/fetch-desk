@@ -2,7 +2,7 @@
 
 [Graphify](https://github.com/Graphify-Labs/graphify) (open source, Apache-2.0, an Agentware partner) mapped this repository in GitHub Actions ([.github/workflows/graph.yml](../../.github/workflows/graph.yml)). It ran in code-only mode: tree-sitter parsing, no model, no API key, nothing sent anywhere.
 
-**Result:** 55 code files, 621 nodes, 1,474 edges, 19 communities. 97% of the edges were read directly from the source (`EXTRACTED`), 3% were resolved by Graphify (`INFERRED`), 0% are ambiguous, and no import cycle was found.
+**Result:** 55 code files, 622 nodes, 1,478 edges, 17 communities. 97% of the edges were read directly from the source (`EXTRACTED`), 3% were resolved by Graphify (`INFERRED`), 0% are ambiguous, and no import cycle was found.
 
 | File | What it is |
 |---|---|
@@ -30,4 +30,4 @@ graphify path "runAgent()" "checkReply()" --graph docs/graph/graph.json
 claude mcp add fetch-graph -- graphify-mcp docs/graph/graph.json   # your coding agent queries the graph over MCP, no account
 ```
 
-The graph was built from commit `c536daf5`. Run the workflow again (Actions, **graph**, Run workflow) to rebuild it after the code changes.
+The graph was built from commit `f7e8a375`. Run the workflow again (Actions, **graph**, Run workflow) to rebuild it after the code changes.
