@@ -31,7 +31,8 @@ def words(n: int) -> str:
 
 TESTS_WORDS = words(TESTS)
 
-TECH = "Under the hood: " + " ".join(p["say"] for p in PARTNERS) + " Zero dependencies, and " + TESTS_WORDS + " tests on every push."
+TECH = ("Under the hood: " + words(len(PARTNERS)) + " partner tools, each one really used. " + " ".join(p["say"] for p in PARTNERS)
+        + " Zero dependencies, and " + TESTS_WORDS + " tests on every push.")
 
 # scene id, who speaks, line, seconds after the line
 SCENES = [
@@ -53,7 +54,7 @@ SCENES = [
                     "until a person says go.", 0.7),
     ("safety", "pup", "Guardrails in code, a live monitor, a kill switch, and an audit trail you can verify and replay. And every reply "
                       "the AI writes says it's an AI.", 0.7),
-    ("tech", "pup", TECH, 0.8),
+    ("tech", "pup", TECH, 2.2),                                     # a moment to read all the cards
     ("results", "pup", "Zero tokens a repeat. One point three milliseconds to stop. Twenty out of twenty traps. And zero dollars to run.", 0.8),
     ("peace", "pup", "Teach it once, then walk away. Ana gets her basket, the judge gets the checks, and I get my ball!", 1.0),
     ("end", "jenni", "Fetch. Your repeat tasks, handled. Try it live at the link below: no install, no key.", 4.2),
