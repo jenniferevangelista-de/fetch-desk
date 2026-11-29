@@ -132,3 +132,15 @@ test('CLI failure drill: a tool and the model API fail, both cases go to a perso
   assert.ok(queued.includes('M3') && queued.includes('M7'), 'the failed tool case and the failed agent case both wait for a person');
   assert.ok(!/"decision":"approved"/.test(readFileSync(file, 'utf8')), 'nothing is approved on its own');
 });
+
+test('CLI: shifts started in the same second never share a trace file; each chain verifies on its own', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fetch-'));
+  const runOne = () => new Promise((res) => { const c = spawn(process.execPath, [CLI, 'run', '--scenario', 'judge'], { cwd: dir }); c.on('exit', res); });
+  await Promise.all([runOne(), runOne(), runOne()]);
+  const files = readdirSync(join(dir, 'traces'));
+  assert.equal(files.length, 3, `three shifts, three files (${files.join(', ')})`);
+  for (const f of files) {
+    const v = spawnSync(process.execPath, [CLI, 'verify', join(dir, 'traces', f)], { encoding: 'utf8' });
+    assert.equal(v.status, 0, `${f}: ${v.stdout}`);
+  }
+});

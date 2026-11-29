@@ -51,7 +51,13 @@ const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+
 function openTrace(name) {
   const dir = flag('traces', join(process.cwd(), 'traces'));
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${name}-${stamp()}.jsonl`);
+  // One file per shift, never shared: two shifts started in the same second get -2, -3, ... (a shared
+  // file would interleave two hash chains). The 'wx' flag makes the claim atomic between processes.
+  let file;
+  for (let i = 1; ; i++) {
+    file = join(dir, `${name}-${stamp()}${i > 1 ? '-' + i : ''}.jsonl`);
+    try { writeFileSync(file, '', { flag: 'wx' }); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
   const audit = new AuditLog({ redact });
   audit.subscribe((rec) => appendFileSync(file, JSON.stringify(rec) + '\n'));
   return { audit, file };
