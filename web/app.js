@@ -18,9 +18,9 @@ import { CUSTOMERS, CATALOG } from '../src/scenarios/petshop/data.js';
 import { executeOption } from '../src/scenarios/petshop/decide.js';
 import * as jud from '../src/scenarios/judge/index.js';
 import { teach as judgeTeach } from '../src/scenarios/judge/script.js';
-import { t, tr, setLang, LANG, fmtMs, usd, num, condText, condParts, prodName, monthName } from './i18n.js';
-import { GUIDE } from './guide.js';
-import { voice } from './voice.js';
+import { t, tr, setLang, LANG, fmtMs, usd, num, condText, condParts, prodName, monthName } from './i18n.js?v=9';
+import { GUIDE } from './guide.js?v=9';
+import { voice } from './voice.js?v=9';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -45,7 +45,9 @@ const SC = {
     inbox: jud.INBOX, escalate: jud.ESCALATE, system: JUDGE_SYSTEM, hero: 'S2', stopCase: 'S1', taughtBy: 'judge',
   },
 };
-const STAGES = ['teach', 'recipe', 'backtest', 'live', 'safety'];
+const STAGES = ['teach', 'recipe', 'backtest', 'live', 'safety', 'result'];
+// Minutes a case takes by hand. An estimate, and the page labels it as one.
+const HAND_MIN = { petshop: 5, judge: 15 };
 
 const audit = new AuditLog();
 const kill = new KillSwitch();
@@ -132,17 +134,26 @@ function renderShell() {
 }
 function done(stage) {
   const st = LS();
-  return { teach: st?.flow.teach, recipe: st?.flow.recipe, backtest: st?.flow.backtest, live: S().ran, safety: S().safety.verified }[stage];
+  return { teach: st?.flow.teach, recipe: st?.flow.recipe, backtest: st?.flow.backtest, live: S().ran, safety: S().safety.verified, result: S().resultSeen }[stage];
 }
 // A step shows as done only when every step before it is done too, so the
-// rail never shows a later step checked while an earlier one is open.
+// rail never shows a later step checked while an earlier one is open. A step
+// that has just been checked pops once.
+const seen = new Set();
 function renderRail() {
   let prefix = true;
   $('#rail').innerHTML = STAGES.map((k, i) => {
     prefix = prefix && !!done(k);
     const d = prefix && state.stage !== k;
-    return `<li><button type="button" data-stage="${k}" class="${d ? 'done' : ''}" ${state.stage === k ? 'aria-current="step"' : ''}><span class="n" aria-hidden="true">${d ? '✓' : i + 1}</span>${t('stage.' + k)}</button></li>`;
+    const id = state.scen + '|' + k;
+    const just = d && !seen.has(id);
+    if (d) seen.add(id);
+    return `<li><button type="button" data-stage="${k}" class="${d ? 'done' : ''}${just ? ' just' : ''}" ${state.stage === k ? 'aria-current="step"' : ''}><span class="n" aria-hidden="true">${d ? '✓' : i + 1}</span>${t('stage.' + k)}</button></li>`;
   }).join('');
+  // On a narrow screen the rail scrolls sideways: keep the current step in view.
+  const ol = $('#rail');
+  const cur = $('[aria-current]', ol);
+  if (cur && ol.scrollWidth > ol.clientWidth) ol.scrollLeft += cur.getBoundingClientRect().left - ol.getBoundingClientRect().left - 16;
 }
 function go(stage, { scroll = false } = {}) {
   state.stage = stage;
@@ -184,10 +195,11 @@ async function setScen(s) {
 function setBar({ status = '', label, on = null, disabled = false, busy = false }) {
   state.bar = { on };
   const i = STAGES.indexOf(state.stage);
+  const fin = state.stage === 'final';
   const back = $('#back');
   back.style.visibility = i === 0 ? 'hidden' : 'visible';
-  back.onclick = () => go(STAGES[i - 1], { scroll: true });
-  $('#ab-step').textContent = t('stepof', { i: i + 1, n: STAGES.length }) + ' · ' + t('stage.' + state.stage);
+  back.onclick = () => go(fin ? 'result' : STAGES[i - 1], { scroll: true });
+  $('#ab-step').textContent = fin ? t('fin.step') : t('stepof', { i: i + 1, n: STAGES.length }) + ' · ' + t('stage.' + state.stage);
   $('#ab-status').innerHTML = status;
   const p = $('#primary');
   p.innerHTML = label;
@@ -243,6 +255,10 @@ function guideKeys() {
       if (state.running) return ['g.live.running'];
       if (!S().ran) return ['g.live.wait.' + s];
       return [s === 'judge' ? 'g.live.done.judge' : S().counters.agent === 1 ? 'g.live.done.petshop' : 'g.live.done'];
+    case 'result':
+      return [S().ran ? 'g.result.' + s : 'g.need.live'];
+    case 'final':
+      return ['g.final'];
     default:
       return ['g.sf'];
   }
@@ -455,9 +471,180 @@ const VIEWS = {
       audit.write('replay', { case: f.id, same });
       paintOut('#replay-out', msg(sf.replay), same);
     };
-    setBar({ status: t('sf.status'), label: t('sf.next.' + state.scen), on: nextScenario });
+    setBar({ status: t('sf.status'), label: t('sf.next'), on: () => go('result', { scroll: true }) });
+  },
+
+  // The case, finished: what Fetch did today, in numbers, then the next case.
+  result() {
+    const P = S();
+    if (!P.ran) return needFirst('live', t('res.need'));
+    const k = state.scen;
+    const s = stats(k);
+    const first = !P.resultSeen;
+    P.resultSeen = true;
+    const a = agentMed();
+    const all = s.cases * a.tok;
+    const less = all ? Math.max(0, Math.round((1 - s.tokens / all) * 100)) : 0;
+    const agentMs = s.alone * a.ms;
+    const pct = (v, of) => (of ? Math.max(1.5, Math.min(100, (v / of) * 100)) : 1.5).toFixed(1) + '%';
+    const sf = P.safety;
+    const chk = (ok, text) => `<li class="${ok ? 'ok' : 'todo'}"><span aria-hidden="true">${ok ? '✓' : '○'}</span> ${text}${ok ? '' : ` · <button class="link" type="button" data-go="safety">${t('res.safe.try')}</button>`}</li>`;
+    $('#stage').innerHTML = `${stageHead(t('res.h2.' + k))}
+      <dl class="tiles">
+        ${tile(0, t('res.cases.' + k), s.cases)}
+        ${tile(1, t('res.alone'), s.alone, t('res.alone.sub', { ms: fmtMs(s.ms) }), 'recipe')}
+        ${tile(2, t('res.asked', { who: W().whoTo }), s.asked, t('res.asked.sub.' + k), 'wait')}
+        ${tile(3, t('res.agent'), s.agent, s.agent ? t('res.agent.sub', { tok: num(s.tokens), usd: usd(s.cost) }) : '', 'agent')}
+      </dl>
+      <div class="cmps">
+        <section class="cmp"><h3 class="h3">${t('res.tok.h')}</h3>
+          ${barRow(t('res.tok.fetch'), pct(s.tokens, all), num(s.tokens), 'recipe')}
+          ${barRow(t('res.tok.agent'), '100%', '≈ ' + num(all), 'agent')}
+          <p class="cmp-big"><b data-to="${less}">${less}</b>% <span>${t('res.tok.less')}</span></p></section>
+        <section class="cmp"><h3 class="h3">${t('res.time.h')}</h3>
+          ${barRow(t('res.time.fetch', { n: s.alone }), pct(s.ms, agentMs), fmtMs(s.ms), 'recipe')}
+          ${barRow(t('res.time.agent', { n: s.alone }), '100%', '≈ ' + num(agentMs / 1000, 1) + ' s', 'agent')}
+          <p class="cmp-big">≈ <b data-to="${s.handMin}">${s.handMin}</b> min <span>${t('res.back.h')}</span></p>
+          <p class="meta">${t('res.back.sub', { each: HAND_MIN[k], n: s.byRecipe })}</p></section>
+      </div>
+      <ul class="safe-row" aria-label="${t('res.safe.h')}">
+        ${chk(!!sf.stop, sf.stop ? t('res.safe.stop', { ms: fmtMs(sf.stop.v.ms) }) : t('stop') + ': ' + t('res.safe.todo'))}
+        ${chk(!!sf.verified, sf.verified ? t('res.safe.audit', { n: sf.audit.v.n }) : t('res.safe.audit0') + ': ' + t('res.safe.todo'))}
+        ${chk(true, t('res.safe.hostile'))}
+      </ul>
+      <div class="next-card"><p>${t('res.q.' + k)}</p><button class="btn primary" type="button" id="res-go">${t('res.go.' + k)}</button></div>`;
+    $$('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go, { scroll: true })));
+    $('#res-go').onclick = runPrimary;
+    setBar({ status: '', label: t('res.go.' + k), on: resultNext });
+    renderRail();
+    countUp();
+    if (first) cheer();
+  },
+
+  // Both examples together: big numbers, any task, the judging criteria, the engine.
+  final() {
+    const ks = Object.keys(per).filter((k) => per[k].ran);
+    const ss = ks.map(stats);
+    const sum = (f) => ss.reduce((acc, s) => acc + s[f], 0);
+    const cases = sum('cases');
+    const alone = sum('alone');
+    const tokens = sum('tokens');
+    const handMin = sum('handMin');
+    const all = cases * agentMed().tok;
+    const less = all ? Math.max(0, Math.round((1 - tokens / all) * 100)) : 0;
+    const r = state.results?.r;
+    const kb = state.results?.k;
+    const tried = per.petshop.safety.stop || per.judge.safety.stop;
+    const stopMs = tried ? tried.v.ms : kb?.median_ms ?? 1.3;
+    const bt = r?.backtest_total || { same: 25, compared: 30 };
+    const first = !state.finSeen;
+    state.finSeen = true;
+    const crit = [['auto', 30, `${cases}/${cases}`], ['use', 25, `≈ ${handMin} min`], ['rel', 20, `${bt.same}/${bt.compared}`], ['eng', 15, '35'], ['demo', 10, '0']];
+    const icons = ['📦', '↩️', '🧾', '👋', '📊', '🔍', '📅', '📋'];
+    $('#stage').innerHTML = `<div class="fin">
+      ${stageHead(t('fin.h2'))}
+      <p class="fin-lead">${t('fin.lead')}</p>
+      ${ks.length < 2 ? `<p class="meta">${t('fin.only')}</p>` : ''}
+      <dl class="tiles">
+        ${tile(0, t('fin.t.cases'), cases, t('fin.t.cases.sub', { alone, asked: sum('asked'), agent: sum('agent') }), 'recipe')}
+        <div class="tile" style="--i:1"><dt>${t('fin.t.tok')}</dt><dd><b data-to="${less}">${less}</b>%</dd><dd class="n">${t('fin.t.tok.sub', { fetch: num(tokens), all: num(all) })}</dd></div>
+        <div class="tile" style="--i:2"><dt>${t('fin.t.back')}</dt><dd>≈ <b data-to="${handMin}">${handMin}</b> min</dd><dd class="n">${t('fin.t.back.sub')}</dd></div>
+        <div class="tile" style="--i:3"><dt>${t('fin.t.stop')}</dt><dd><b>${fmtMs(stopMs)}</b></dd><dd class="n">${t(tried ? 'fin.t.stop.here' : 'fin.t.stop.ci')}</dd></div>
+      </dl>
+      <h3 class="h3">${t('fin.any.h')}</h3>
+      <ul class="anytask">${t('fin.any').split('|').map((x, i) => `<li style="--i:${i}"><span aria-hidden="true">${icons[i] || '✨'}</span> ${esc(x)}</li>`).join('')}</ul>
+      <h3 class="h3">${t('fin.crit.h')}</h3>
+      <ol class="crit">${crit.map(([id, w, big], i) => `<li style="--i:${i}"><span class="wgt">${w}%</span><b class="cname">${t('crit.' + id)}</b><span class="cbig">${big}</span><span class="cp">${t('crit.' + id + '.p')}</span></li>`).join('')}</ol>
+      <p class="bonus"><span>${t('fin.bonus')}</span> ${['b1', 'b2', 'b3', 'b4'].map((b) => `<span class="chip c-step">✓ ${t('fin.' + b)}</span>`).join(' ')}</p>
+      <h3 class="h3">${t('fin.hood.h')}</h3>
+      <ol class="pipe">${t('fin.pipe').split('|').map((x, i) => `<li style="--i:${i}">${esc(x)}</li>`).join('')}</ol>
+      <p><button class="link" type="button" id="fin-hood">${t('fin.hood.go')}</button></p>
+      <div class="next-card"><p>${t('fin.q')}</p><button class="btn primary" type="button" id="fin-again">${t('fin.again')}</button></div>
+    </div>`;
+    $('#fin-hood').onclick = showHood;
+    $('#fin-again').onclick = runPrimary;
+    setBar({ status: '', label: t('fin.again'), on: restart });
+    countUp();
+    if (first) cheer();
   },
 };
+
+// --------------------------------------------------------------- results ----
+const agentMed = () => ({ tok: state.results?.a?.median_tokens || 13573, ms: state.results?.a?.median_ms || 14500 });
+/** What happened to today's cases in one example: alone, asked first, or the AI agent. */
+function stats(k) {
+  const P = per[k];
+  const f = P.feed || [];
+  const alone = f.filter((x) => x.to === 'recipe' && x.status === 'done' && !x.decision);
+  const byRecipe = f.filter((x) => x.to === 'recipe').length;
+  return {
+    cases: f.length, alone: alone.length, ms: alone.reduce((acc, x) => acc + (x.ms || 0), 0),
+    asked: f.filter((x) => x.decision || x.status === 'awaiting_approval' || x.held).length,
+    agent: f.filter((x) => x.to === 'agent').length, tokens: P.counters?.tokens || 0, cost: P.counters?.cost || 0,
+    byRecipe, handMin: byRecipe * HAND_MIN[k],
+  };
+}
+const tile = (i, label, n, sub = '', cls = '') => `<div class="tile ${cls}" style="--i:${i}"><dt>${label}</dt><dd><b data-to="${n}">${n}</b></dd>${sub ? `<dd class="n">${sub}</dd>` : ''}</div>`;
+const barRow = (label, w, value, cls) => `<div class="barrow ${cls}"><span class="bl">${label}</span><span class="bar"><i style="--w:${w}"></i></span><b>${value}</b></div>`;
+async function resultNext() {
+  if (state.scen === 'petshop') { await setScen('judge'); scrollToFlow(); }
+  else go('final', { scroll: true });
+}
+/** Back to the very beginning: both examples as new, from the first step. */
+async function restart() {
+  if (state.running) return;
+  if (kill.engaged) resume({ quiet: true });
+  for (const k of Object.keys(per)) { per[k] = fresh(); introSeen[k] = false; }
+  seen.clear();
+  state.finSeen = false;
+  await setScen('petshop');
+  scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+}
+function showHood() {
+  const h = $('.hood');
+  scrollTo({ top: Math.max(0, h.getBoundingClientRect().top + scrollY - headerH() - 12), behavior: reduced() ? 'auto' : 'smooth' });
+  h.classList.remove('lit');
+  void h.offsetWidth;
+  h.classList.add('lit');
+}
+
+// --------------------------------------------------------------- effects ----
+// A celebration when a case finishes (and a small one when Fetch learns a
+// task or a recipe turns on): tennis balls and paws fall over the app, Fetchy
+// hops, the numbers count up and the bars fill. Reduced motion skips all of
+// it and shows the final numbers.
+function cheer({ small = false } = {}) {
+  if (reduced()) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  box.setAttribute('aria-hidden', 'true');
+  const kinds = ['ball', 'paw', 'ball', 'spark'];
+  box.innerHTML = Array.from({ length: small ? 12 : 30 }, (_, i) => {
+    const k = kinds[i % kinds.length];
+    const style = `--x:${Math.round(Math.random() * 100)}%;--dx:${Math.round((Math.random() - 0.5) * 180)}px;--d:${(Math.random() * 0.6).toFixed(2)}s;--r:${Math.round((Math.random() - 0.5) * 720)}deg;--s:${(0.7 + Math.random() * 0.7).toFixed(2)}`;
+    return `<i class="${k}" style="${style}">${k === 'paw' ? '🐾' : k === 'spark' ? '✦' : ''}</i>`;
+  }).join('');
+  $('#flow').appendChild(box);
+  setTimeout(() => box.remove(), 3600);
+  document.body.classList.remove('party');
+  void document.body.offsetWidth;
+  document.body.classList.add('party');
+  setTimeout(() => document.body.classList.remove('party'), 2600);
+}
+function countUp(root = $('#stage')) {
+  $$('[data-to]', root).forEach((el) => {
+    const to = Number(el.dataset.to);
+    if (reduced() || !to) { el.textContent = num(to); return; }
+    const t0 = performance.now();
+    const step = (ts) => {
+      const p = Math.min(1, (ts - t0) / 1100);
+      el.textContent = num(Math.round(to * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  requestAnimationFrame(() => requestAnimationFrame(() => $$('.bar i', root).forEach((b) => b.classList.add('go'))));
+}
 
 /** A stored message: a key and its values, rendered in the current language. */
 const msg = (o) => (o && o.k ? t(o.k, { ...o.v, ...(o.v?.ms != null ? { ms: fmtMs(o.v.ms) } : {}) }) : '');
@@ -530,7 +717,7 @@ async function doTeach() {
   st.shown = true;
   st.flow.teach = true;
   audit.write('taught', { lesson: L.key, steps: st.recording.steps.length, by: C().taughtBy });
-  if (state.stage === 'teach') { VIEWS.teach(); renderRail(); }
+  if (state.stage === 'teach') { VIEWS.teach(); renderRail(); cheer({ small: true }); }
 }
 function compileNow() {
   const st = LS();
@@ -662,6 +849,7 @@ function turnOn() {
   audit.write('recipe_on', { recipe: st.recipe.id, by: C().taughtBy });
   renderRail();
   VIEWS.backtest();
+  cheer({ small: true });
 }
 
 // ----------------------------------------------------------------- live ----
@@ -938,12 +1126,8 @@ function resume({ quiet = false } = {}) {
   else narrate({ force: true, pre: ['g.resumed'] });
   if (state.stage === 'safety') {
     renderRail();
-    setBar({ status: t('sf.status'), label: t('sf.next.' + state.scen), on: nextScenario });
+    setBar({ status: t('sf.status'), label: t('sf.next'), on: () => go('result', { scroll: true }) });
   } else go(state.stage);
-}
-async function nextScenario() {
-  await setScen(state.scen === 'petshop' ? 'judge' : 'petshop');
-  scrollToFlow();
 }
 
 // ----------------------------------------------------------------- tour ----
@@ -968,6 +1152,8 @@ const say = async (k, sel) => { if (sel) focusEl(sel); speak([k]); await talk();
 const TOUR = [
   async () => {
     for (const k of Object.keys(per)) { per[k] = fresh(); introSeen[k] = false; }
+    seen.clear();
+    state.finSeen = false;
     if (state.scen !== 'petshop') await setScen('petshop'); else { await prepare('petshop'); go('teach'); }
     scrollToFlow();
     narrate({ force: true });
@@ -981,10 +1167,10 @@ const TOUR = [
   async () => { await say('g.tour.wait', '#f-M4'); await act('M4', 'approve'); await hold(900); },
   async () => { focusEl('#f-M8'); speak(['g.tour.agent']); await hold(5000); focusEl('#f-M7 .agentbox'); await talk(); await choose('M7', 'A'); await hold(1200); },
   async () => { await press(); await talk(300); focusEl('.demos'); await stopDemo(); await hold(2500); resume({ quiet: true }); verifyNow(); await hold(1800); tamperNow(); await hold(1800); },
-  async () => { await press(); await talk(); },
+  async () => { await press(); await talk(800); await press(); await talk(); },
   async () => { await press(); await until(() => LS()?.shown); await hold(600); await press(); await hold(900); await press(); await hold(900); await press(); await hold(900); await press(); await hold(1200); await press(); await hold(900); await press(); await talk(); },
   async () => { await press(); await until(() => !state.running && S().ran); focusEl('#f-S2'); await talk(); },
-  async () => { await say('g.end'); },
+  async () => { await press(); verifyNow(); await hold(1200); await press(); await talk(800); await press(); await talk(1500); },
 ];
 async function playTour() {
   if (tour.on) return;
@@ -1047,7 +1233,7 @@ $('#tour-pause').onclick = (e) => {
 $('#sound').onclick = () => { voice.setOn(!voice.on); paintSound(); if (voice.on) speak(lastKeys); };
 voice.onNeedTap((show) => { $('#guide-tap').hidden = !show; });
 
-window.fetchDemo = { press, go, setScen, switchLang, runQueue, act, choose, stopDemo, verifyNow, tamperNow, resume, stopAll, focusEl, scrollToFlow, playTour, endTour, speak, narrate, voice, state, per, tour };
+window.fetchDemo = { press, go, setScen, switchLang, runQueue, act, choose, stopDemo, verifyNow, tamperNow, resume, stopAll, focusEl, scrollToFlow, playTour, endTour, speak, narrate, voice, state, per, tour, restart, stats };
 
 (async () => {
   setLang(LANG);

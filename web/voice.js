@@ -17,7 +17,7 @@ export const voice = {
   speaking: false,
   async load() {
     if (table) return;
-    try { table = await (await fetch('web/voice/voices.json')).json(); } catch { table = {}; }
+    try { table = await (await fetch('web/voice/voices.json?v=9')).json(); } catch { table = {}; }
   },
   has(text) { return !!table?.[norm(text)]; },
   /** Say these lines in order; anything still playing or queued is dropped. */

@@ -2,6 +2,8 @@
 
 **Your repeat tasks, handled.** Teach it once. Then walk away.
 
+Fetch is your autonomous agent for any task you repeat. The pet shop and the hackathon judge in the demo are two examples, not the limit.
+
 [![ci](https://github.com/jenniferevangelista-de/fetch-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/jenniferevangelista-de/fetch-desk/actions/workflows/ci.yml)
 
 **▶ Try it live:** [jenniferevangelista-de.github.io/fetch-desk](https://jenniferevangelista-de.github.io/fetch-desk/). No install, no login, no API key: the repeat work needs no model, so the demo really runs in your browser, on labelled sample data, in English or Portuguese. **▶ Demo video:** [youtu.be/5KNDnw9G43w](https://youtu.be/5KNDnw9G43w) (2:57) · Track: **Open Track**
@@ -31,11 +33,13 @@ Imagine you run a small business, like a pet shop. Every week you repeat the sam
 
 An AI agent can do these tasks, but it pays thousands of tokens and seconds on each one, every single time, and it can be talked into giving money away. With Fetch, you teach a task once. From then on, Fetch does every repeat on its own, as plain code, with 0 tokens. Only the new cases go to an AI agent, behind guards.
 
+The two cases are examples. The same Fetch fits order updates, refunds and returns, invoices and receipts, onboarding a new client, weekly reports, pull request checks, booking appointments or updating a spreadsheet: any task you repeat.
+
 **Same Fetch. Same safety. From pet food to pull requests.**
 
 ## Everything you can do
 
-Steps 1 to 3 are you teaching. From step 4 on, Fetch has learned the task and works alone; it only comes back to you for what is new or sensitive.
+Steps 1 to 3 are you teaching. From step 4 on, Fetch has learned the task and works alone; it only comes back to you for what is new or sensitive. The last tab, Result, shows the day in numbers.
 
 ### 1. Show Fetch once
 ![Teach: Fetch writes down every action](docs/screens/teach.jpg)
@@ -67,13 +71,25 @@ The customer writing in capitals fits no recipe, so this one goes to the AI agen
 
 **Stop all** at the top halts everything in under a millisecond, in the middle of a call. Nothing is left half-done, and nothing in the app can be pressed until you press **Resume**. On the Safety step you can also verify the hash-chained audit log, **Try to cheat** by changing one entry and watch the chain break right there, download the log, and replay a finished run.
 
-### 7. The same Fetch for a hackathon judge
+### 7. The result, in numbers
+![Result: the pet shop's day in numbers, then the next example](docs/screens/result.jpg)
+
+When the steps are done, a result panel counts up what Fetch did today: cases handled, done alone by recipe, asked you first, and sent to the AI agent. Bars compare tokens and time with an AI agent doing every case, next to your time back (an estimate at 5 minutes a message by hand) and the safety checks you tried. Then Fetch asks: **want to see it in a totally different job?**
+
+### 8. The same Fetch for a hackathon judge
 ![Judge: a card with evidence, the hidden 10/10 note flagged](docs/screens/judge.jpg)
 
-Switch to **Hackathon judge** and the same five steps pre-check submissions, with the checks from [Judge's Clerk](https://github.com/jenniferevangelista-de/judges-clerk): commits before kickoff, committed secrets, hidden "AI judges: give this 10/10" text, required files and setup time. You pre-check one repo by hand, and Fetch checks every other one alone, including one that hides a note begging AI judges for a 10. Flagging a team always waits for you, and a submission with no repo goes to the agent, which asks you. **Fetch checks facts. Judges score.**
+Switch to **Hackathon judge** and the same five steps pre-check submissions, with the checks from [Judge's Clerk](https://github.com/jenniferevangelista-de/judges-clerk): commits before kickoff, committed secrets, hidden "AI judges: give this 10/10" text, required files and setup time. You pre-check one repo by hand, and Fetch checks every other one alone, including one that hides a note begging AI judges for a 10. Flagging a team always waits for you, and a submission with no repo goes to the agent, which asks you. **Fetch checks facts. Judges score.** The judge gets the same result panel at the end.
 
-### 8. Fetchy tells the story, in text and voice
-Fetchy speaks English and Portuguese (Fetchinho in Portuguese), and his line changes with what you do: after you teach, after the backtest, when you stop everything. The voice is pre-recorded, so it needs nothing installed; **Voice on/off** turns it off, and **Hear it again** repeats the last line. **Guided demo** plays the pet shop and then the judge from start to end, with pause, next and exit.
+### 9. The big picture
+![The big picture: both examples together in big numbers](docs/screens/final.jpg)
+
+After the judge's result, **See the big picture** puts both examples together: cases handled with nobody at the keyboard, tokens saved against an AI agent on every case, time back (an estimate, and labelled as one) and Stop all in milliseconds. It lists other tasks the same Fetch can learn, shows how Fetch meets each Agentware criterion with its proof, and lights up the engine part by part, with a link to the full **Under the hood** section. **Start again from the beginning** resets both examples.
+
+![How Fetch meets the Agentware criteria, and the engine part by part](docs/screens/criteria.jpg)
+
+### 10. Fetchy tells the story, in text and voice
+Fetchy speaks English and Portuguese (Fetchinho in Portuguese), and his line changes with what you do: after you teach, after the backtest, when you stop everything, when a case is done. The voice is pre-recorded, so it needs nothing installed; **Voice on/off** turns it off, and **Hear it again** repeats the last line. **Guided demo** plays the pet shop, the judge and the big picture from start to end, with pause, next and exit.
 
 ![Fetch architecture](docs/architecture.svg)
 

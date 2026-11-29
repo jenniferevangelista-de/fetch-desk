@@ -1,6 +1,6 @@
 {
-"Hi, I’m Fetchy! Imagine you run a small pet shop, and the same messages arrive every week. Show Fetch a task once, and it handles the repeats. I’ll walk you through it.": "7096298fd5",
-"Think Fetch is only for simple tasks? Meet a hackathon judge. She pre-checks dozens of repos before reading them. Same Fetch, same safety. It checks facts; she scores.": "9eaa65f8bd",
+"Hi, I’m Fetchy! Fetch learns any task you repeat. Let’s start with an example: imagine you run a small pet shop, and the same messages arrive every week. Show Fetch a task once, and it handles the repeats.": "3460e5102a",
+"Example two, a totally different job: a hackathon judge. She pre-checks dozens of repos before reading them. Same Fetch, same safety. It checks facts; she scores.": "f9e9c5aa42",
 "Ana is your customer. Every month she orders the same basket for her cat Vegeta: kibble and salmon sachets. Press the button and solve it once, your usual way. Fetch writes down every click.": "48cbeae14d",
 "Rafael’s order is late. Press the button and solve it once, your usual way: open the order, track the parcel, give a 10% coupon and reply. Fetch writes down every click.": "5ffb9f6d45",
 "Carla got chicken sachets instead of salmon. Press the button and solve it once: ship the right box, send a free return label, tag the order and reply. Fetch writes down every click.": "8cf1f15936",
@@ -28,9 +28,12 @@
 "Answer the questions in step 2 first.": "dca25f9aba",
 "Everything stopped. Nothing runs until you press Resume.": "768f5b4d7b",
 "Back to work. Pick up where you left off.": "994fa1fdca",
-"That’s Fetch: show it once, and it handles the repeats. Now it’s your turn. Less repeating. More living.": "004930e1ca",
-"Oi, eu sou o Fetchinho! Imagine que você tem um pet shop pequeno, e as mesmas mensagens chegam toda semana. Mostre a tarefa ao Fetch uma vez, e ele cuida das repetições. Eu te mostro como.": "358f640b5e",
-"Acha que o Fetch é só para tarefas simples? Conheça uma jurada de hackathon. Ela confere dezenas de repositórios antes de ler cada um. O mesmo Fetch, a mesma segurança. Ele confere fatos; a nota é dela.": "48c579de89",
+"Run today’s inbox in step 4 first.": "9e7a4c1e73",
+"Look at that! Today’s inbox is done. The repeats ran on their own, at zero tokens, and you only clicked where your money was involved. But Fetch isn’t only for pet shops. Want to see it in a totally different job?": "16a6a40db0",
+"Every submission pre-checked, with evidence, at zero tokens. The judge only stepped in where the call was hers. Ready for the big picture?": "3948dd2064",
+"Two examples, one Fetch. It works for any task you repeat: show it once, it runs on its own, asks when it should, and stops the moment you say so. Less repeating. More living.": "ca2a8ba879",
+"Oi, eu sou o Fetchinho! O Fetch aprende qualquer tarefa que se repete. Vamos começar com um exemplo: imagine que você tem um pet shop pequeno, e as mesmas mensagens chegam toda semana. Mostre a tarefa ao Fetch uma vez, e ele cuida das repetições.": "3e535d3919",
+"Exemplo dois, um trabalho totalmente diferente: uma jurada de hackathon. Ela confere dezenas de repositórios antes de ler cada um. O mesmo Fetch, a mesma segurança. Ele confere fatos; a nota é dela.": "164d787375",
 "A Ana é sua cliente. Todo mês ela pede a mesma cesta para o gatinho Vegeta: ração e sachês de salmão. Aperte o botão e resolva uma vez, do seu jeito de sempre. O Fetch anota cada clique.": "827b313beb",
 "O pedido do Rafael atrasou. Aperte o botão e resolva uma vez, do seu jeito de sempre: abra o pedido, rastreie o pacote, dê um cupom de 10% e responda. O Fetch anota cada clique.": "560390873f",
 "A Carla recebeu sachês de frango em vez de salmão. Aperte o botão e resolva uma vez: envie a caixa certa, mande uma etiqueta de devolução grátis, etiquete o pedido e responda. O Fetch anota cada clique.": "8903342fc1",
@@ -58,5 +61,8 @@
 "Responda as perguntas da etapa 2 primeiro.": "875ebf4754",
 "Tudo parou. Nada roda até você apertar Retomar.": "cce28b3fa6",
 "De volta ao trabalho. Continue de onde parou.": "da194a1f5a",
-"Esse é o Fetch: mostre uma vez, e ele cuida das repetições. Agora é a sua vez. Menos repetição. Mais vida.": "5bf72499c2"
+"Rode a caixa de entrada da etapa 4 primeiro.": "a06bb790f5",
+"Olha só! A caixa de entrada de hoje está resolvida. As repetições rodaram sozinhas, com zero tokens, e você só clicou onde o seu dinheiro estava em jogo. Mas o Fetch não é só para pet shop. Quer ver ele num trabalho totalmente diferente?": "b04796e95d",
+"Todas as submissões conferidas, com evidências, com zero tokens. A jurada só entrou onde a decisão era dela. Vamos ver o quadro todo?": "e9c31c5895",
+"Dois exemplos, um só Fetch. Ele serve para qualquer tarefa que se repete: mostre uma vez, ele roda sozinho, pergunta quando deve, e para na hora que você mandar. Menos repetição. Mais vida.": "299a7fbe3b"
 }

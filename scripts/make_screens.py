@@ -50,11 +50,19 @@ async def main():
         await page.wait_for_timeout(1500)
         await shot("stop", "scrollTo(0, 0)")
         await page.evaluate("(async () => { fetchDemo.resume({ quiet: true }); fetchDemo.verifyNow(); await fetchDemo.press(); })()")
-        await page.wait_for_timeout(1200)
+        await page.wait_for_timeout(3800)  # the numbers count up and the celebration ends
+        await shot("result", "fetchDemo.scrollToFlow()", wait=1200)
+        await page.evaluate("fetchDemo.press()")
+        await page.wait_for_timeout(1800)
         # judge: teach, build, answer, open backtest, run it, turn on, open live, run
         await page.evaluate("(async () => { for (let i = 0; i < 8; i++) { await fetchDemo.press(); await new Promise(r => setTimeout(r, 400)); } })()")
         await page.wait_for_function("!fetchDemo.state.running && fetchDemo.per.judge.ran", timeout=30000)
         await shot("judge", "fetchDemo.focusEl('#f-S2')")
+        # safety, the judge's result, then the big picture
+        await page.evaluate("(async () => { await fetchDemo.press(); await new Promise(r => setTimeout(r, 400)); fetchDemo.verifyNow(); await fetchDemo.press(); await new Promise(r => setTimeout(r, 1500)); await fetchDemo.press(); })()")
+        await page.wait_for_timeout(4200)
+        await shot("final", "fetchDemo.scrollToFlow()", wait=1200)
+        await shot("criteria", "fetchDemo.focusEl('.crit'); document.querySelectorAll('.spot').forEach((x) => x.classList.remove('spot'))", wait=1200)
         await browser.close()
 
 
