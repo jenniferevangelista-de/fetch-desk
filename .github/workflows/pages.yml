@@ -30,6 +30,7 @@ jobs:
           cp -r index.html web src _site/
           cp bench/*.json _site/bench/
           mkdir -p _site/graph && cp docs/graph/*.html docs/graph/graph.json _site/graph/
+          cp docs/graph/graph.html _site/graph/index.html      # /graph/ opens the graph view too
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
