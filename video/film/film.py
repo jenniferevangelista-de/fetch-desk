@@ -173,7 +173,7 @@ def app_state(t):
             cur = row
         return cur[1], cur[2]
     sid = next((k for k in reversed(APP) if t >= S(k)["start"]), APP[0])
-    return {"owner": ("petshop", "teach"), "ask": ("petshop", "backtest" if t > kw("ask", "And before") else "recipe"),
+    return {"owner": ("petshop", "teach"), "ask": ("petshop", "backtest" if t > kw("ask", "Before going") else "recipe"),
             "live": ("petshop", "live"), "new": ("petshop", "live"), "result": ("petshop", "result"),
             "judge": ("judge", "live" if t > kw("judge", "Then it") else "teach"), "judge_res": ("judge", "result")}[sid]
 
@@ -187,14 +187,17 @@ JUDGE_AT = {"teach": 0, "recipe": 1, "backtest": 1, "live": 2, "safety": 3, "res
 # check = a ticked line, big = a big number with a label, stamp = a rubber stamp under the app. audio.py uses this too.
 CALLOUTS = [
     ("owner", "you own", "stamp", "YOU OWN THE PET SHOP", RED),
+    ("owner", "You teach", "check", "with the buttons you already use", None),
     ("owner", "writes down", "check", "every click, written down", None),
     ("ask", "asks you once", "check", "asks once, never guesses", None),
     ("ask", "Five match", "big", "5/6", "the 6th: a discount you gave"),
     ("live", "Ana's", "check", "Ana's basket: 0 tokens", None),
+    ("live", "goes out", "check", "+ a squeaky duck, never taught", None),
     ("live", "one click", "stamp", "YOUR OK: 1 CLICK", RED),
     ("new", "held for you", "stamp", "HELD FOR YOU", RED),
     ("new", "You pick", "big", "1 of 8", "needed the AI agent"),
-    ("result", "ninety", "big", "93%", "fewer tokens"),
+    ("result", "done alone", "check", "4 alone, 3 asked you, 1 to the AI", None),
+    ("result", "Ninety", "big", "93%", "fewer tokens"),
     ("result", "minutes back", "check", "~30 min back, for you", None),
     ("result", "Ana, your", "stamp", "ANA'S BASKET, ON TIME", GREEN),
     ("judge", "Yes, you", "stamp", "YES, YOU, JUDGE!", RED),
@@ -203,6 +206,34 @@ CALLOUTS = [
     ("judge_res", "every team", "check", "every team: the same fair check", None),
     ("judge_res", "Fetch checks", "stamp", "FETCH CHECKS FACTS. YOU SCORE.", GREEN),
 ]
+
+
+@lru_cache(maxsize=2)
+def picture(name):
+    p = WORK / "rec" / f"{name}.png"
+    if not p.exists(): return None
+    im = Image.open(p).convert("RGBA")
+    return im.crop(im.getbbox() or (0, 0, im.width, im.height)) if name == "hand" else im.convert("RGB")
+
+
+def hand_at(t):
+    """(start, end) of "Yes, you, judge!", when the hand points at whoever is watching."""
+    return kw("judge", "Yes, you", -0.1), kw("judge", "show it", 0.2)
+
+
+def pointing_hand(img, t):
+    """As in the app video: the screen dims, a big hand pops out and points at the judge, two little pokes, then it goes."""
+    a, b = hand_at(t)
+    if not (a <= t < b + 0.5) or picture("hand") is None: return img
+    p = t - a; out = 1 - seg(t, b + 0.15, b + 0.45)
+    img = Image.blend(img, Image.new("RGB", img.size, INK), 0.45 * out * eout(seg(t, a, a + 0.2)))
+    s = 0.55 + 0.45 * (1 + 2.7 * (min(1.0, p / 0.4) - 1) ** 3 + 1.7 * (min(1.0, p / 0.4) - 1) ** 2)    # ease out, a little overshoot
+    if p > 0.4: s *= 1 + 0.05 * math.sin((p - 0.4) * 2 * math.pi * 2.4) * max(0.0, 1 - (p - 0.4) / 1.4)
+    hd = picture("hand"); size = max(8, int(560 * s))
+    hh = hd.resize((size, max(8, int(size * hd.height / hd.width))), Image.LANCZOS)
+    if out < 1: hh.putalpha(hh.split()[3].point(lambda v: int(v * out)))
+    img.paste(hh, (int(644 - hh.width / 2), int(468 - hh.height / 2)), hh)                # over the app, as in the app video
+    return img
 
 
 def tracker(d, t, x, y, rows, at, finished, seed):
@@ -243,7 +274,7 @@ def sc_app(img, d, t):
                 text(d, big, 1600, y + 26, int(40 + 50 * z), RED if big.endswith("%") else NIGHT, "mm", "impact")
                 text(d, small, 1600, y + 92, 34, INK)
         y += 72 if kind == "check" else 140
-    return img
+    return pointing_hand(img, t)
 
 
 def terminal(d, t, x, y, cmd, seed, size=30):
@@ -443,7 +474,7 @@ def sc_meet(img, d, t):
                 ax = 1740 - d.textlength(src, font=font("hand", 34)) - 18          # hand-drawn arrow: Kalam has no arrow glyph
                 wline(d, [(ax, 512 + i * 82), (ax - 40, 512 + i * 82)], t, 1480 + i, 4, GREEN)
                 wline(d, [(ax - 28, 500 + i * 82), (ax - 40, 512 + i * 82), (ax - 28, 524 + i * 82)], t, 1490 + i, 4, GREEN)
-    if t > kw("meet", "Plain code"): stamp(img, "PLAIN CODE", 1350, 900, -5, RED, 64)
+    if t > kw("meet", "recipe", 0.7): stamp(img, "PLAIN CODE", 1350, 900, -5, RED, 64)
     return img
 
 
@@ -561,7 +592,7 @@ def sc_safety(img, d, t):
     cards = [("Guardrails", "GUARDRAILS", "in code, not in the prompt", "no tool that moves money", RED),
              ("live monitor", "LIVE MONITOR", "every step, call and cost", "node cli.mjs run --monitor", NIGHT),
              ("kill switch", "KILL SWITCH", "cancels the call in flight", "survives a restart", ORANGE),
-             ("audit trail", "AUDIT TRAIL", "SHA-256 hash chain", "verify and replay", GREEN)]
+             ("audit trail", "AUDIT TRAIL", "SHA-256 hash chain", "catches any edit; verify, replay", GREEN)]
     for i, (key, ti, l1, l2, col) in enumerate(cards):
         t0 = kw("safety", key, -0.2)
         x = 150 + (i % 2) * 830; y = 60 + (i // 2) * 330
@@ -579,6 +610,11 @@ def sc_safety(img, d, t):
 
 def sc_tech(img, d, t):
     s = S("tech"); a = s["start"]
+    t_cards = kw("tech", PARTNERS[0]["name"], -0.35)
+    if t < t_cards and picture("arch") is not None:       # first, how Fetch is built: the architecture diagram, ~3 s
+        sh = s.get("show", a)
+        taped(img, t, picture("arch"), W / 2, 505, 1320, rot=-0.5, k=seg(t, sh, sh + 0.5))      # its own title: "How Fetch works"
+        return img
     n = len(PARTNERS)
     per_row = n if n <= 3 else 2 if n == 4 else 3 if n <= 6 else 4          # one row up to 3 cards, then two rows
     cw, ch = {1: (640, 330), 2: (640, 330), 3: (540, 320), 4: (660, 250)}.get(n, (540, 250) if n <= 6 else (420, 240))
@@ -595,8 +631,10 @@ def sc_tech(img, d, t):
         y = 760 if rows <= 1 else 735
         tl = timeline()[1]
         text(d, "0 dependencies", 620, y, 64, NIGHT, "mm", "impact")
-        if t > kw("tech", tl.get("tests_words", "forty six")): text(d, f"{tl.get('tests', 46)} tests on every push", 1300, y, 64, RED, "mm", "impact")
-    if t > a + s["voice_dur"] - 0.4: stamp(img, "OPEN SOURCE, MIT", W / 2, 920 if rows <= 1 else 870, -3, GREEN, 54)
+        if t > kw("tech", tl.get("tests_words", "forty six")):
+            text(d, f"{tl.get('tests', 46)} tests on every push", 1300, y, 64, RED, "mm", "impact")
+            text(d, "and every recipe is also an MCP tool", W / 2, y + 72, 40, INK)
+    if t > a + s["voice_dur"] - 0.4: stamp(img, "OPEN SOURCE, MIT", W / 2, 920 if rows <= 1 else 895, -3, GREEN, 54)
     return img
 
 
@@ -633,13 +671,22 @@ def sc_results(img, d, t):
     return img
 
 
+def both_examples():
+    """Both examples together, from the app's own result panels (as v7's "Two examples, one Fetch")."""
+    st = app_meta().get("stats") or {"petshop": {"cases": 8, "tokens": 7392}, "judge": {"cases": 5, "tokens": 3245}}
+    n = sum(st[k]["cases"] for k in ("petshop", "judge")); tok = sum(st[k]["tokens"] for k in ("petshop", "judge"))
+    return n, int((1 - tok / (n * 13573)) * 100 + 0.5)
+
+
 def sc_peace(img, d, t):
     a = S("peace")["start"]
+    n, less = both_examples()
+    text(d, f"2 examples, 1 Fetch: {n} cases, {less}% fewer tokens", W / 2, 92, 56, NIGHT, "mm", "impact")
     sofa(d, t, 120, 700, 700, 3100)
     stick(d, t, (330, 700), 0.85, armL=(160, 200), armR=(30, -40), legL=(20, 90), legR=(10, 90), mood="happy", seed=3110)
     cat(d, t, 540, 640)
     wrect(d, 400, 860, 560, 950, t, 3120, 5, fill=MOON); text(d, "basket", 480, 905, 30, INK)
-    text(d, "her basket, on time", 410, 250, 48, NIGHT)
+    text(d, "her basket, on time", 410, 270, 48, NIGHT)
     if t > kw("peace", "the judge"):
         wline(d, [(1250, 820), (1700, 820)], t, 3130, 8)
         stick(d, t, (1420, 820), 0.85, lean=-8, armL=(-140, -100), armR=(-40, -80), legL=(110, 80), legR=(70, 100), mood="happy", seed=3140)
@@ -647,7 +694,7 @@ def sc_peace(img, d, t):
         for i in range(2):
             st = (t * 0.8 + i * 0.5) % 1
             wline(d, [(1575 + i * 25, 690 - st * 40), (1585 + i * 25, 660 - st * 40)], t, 3160 + i, 4, SOFT)
-        text(d, "the checks, done", 1480, 250, 48, NIGHT)
+        text(d, "the checks, done", 1480, 270, 48, NIGHT)
     m, _ = pup_mouth(t)
     pup(img, t, W / 2, 660, 300, m, "talk")
     d = ImageDraw.Draw(img)
@@ -670,7 +717,7 @@ def sc_end(img, d, t):
     if t > kw("end", "no install"): text(d, REPO, W / 2, 790, 36, INK)
     if t > vend - 0.4:
         text(d, "built with " + ", ".join(p["name"] for p in PARTNERS), W / 2, 860, 32, SOFT)
-    text(d, 'Music: "Funkorama" Kevin MacLeod (incompetech.com), CC BY 4.0 · opening score: original', W / 2, 1050, 22, SOFT)
+    text(d, 'Music: "Funkorama" Kevin MacLeod (incompetech.com), CC BY 4.0 · opening score: original · hand: Noto Emoji, Apache 2.0', W / 2, 1050, 22, SOFT)
     pup(img, t, 1700, 990, 320, 0.0, "talk", wave=eio(seg(t, vend + 0.3, vend + 0.8)))
     return img
 
@@ -685,7 +732,7 @@ def render(t):
     img = paper().copy(); d = ImageDraw.Draw(img)
     fn = ORDER[0][1]
     for sid, f in ORDER:
-        if t >= (S(sid)["start"] if sid != "open" else 0): fn = f
+        if t >= (S(sid).get("show", S(sid)["start"]) if sid != "open" else 0): fn = f
     img = fn(img, d, t) or img
     grey = seg(t, S("daily")["start"] - 0.8, S("daily")["start"]) * (1 - seg(t, MUSIC_SWITCH, MUSIC_SWITCH + 1.5))
     img = dark_overlay(img, grey)

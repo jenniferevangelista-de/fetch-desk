@@ -39,6 +39,8 @@ jobs:
           base=https://raw.githubusercontent.com/google/fonts/main/ofl
           curl -fsSL --retry 3 -o /tmp/filmfonts/Anton-Regular.ttf "$base/anton/Anton-Regular.ttf"
           curl -fsSL --retry 3 -o /tmp/filmfonts/Kalam-Bold.ttf "$base/kalam/Kalam-Bold.ttf"
+          # the hand that points at the judge, as a vector (Noto Emoji, Apache 2.0), as in the app video
+          curl -fsSL --retry 3 -o /tmp/filmfonts/hand.svg "https://raw.githubusercontent.com/googlefonts/noto-emoji/main/2D/svg/emoji_u1faf5.svg" || true
           cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf /usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf /tmp/filmfonts/
           ls -la /tmp/filmfonts
       - name: "Record: a real unattended shift and a STOP press, through the live monitor"

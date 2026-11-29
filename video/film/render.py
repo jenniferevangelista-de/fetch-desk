@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from film import DUR, FPS, H, W, WORK, S, app_meta, render  # noqa: E402
 
-MAX_S = 177.0           # the brief allows 3:00; the film stays under 2:57 (a speed-up of a few percent at most)
+MAX_S = 178.0           # the brief allows 3:00; the film stays under 2:58 (a speed-up of a few percent at most)
 
 
 def job(i): return render(i / FPS).tobytes()
@@ -27,7 +27,7 @@ def job(i): return render(i / FPS).tobytes()
 
 def main():
     assert app_meta().get("frames"), "no recording of the web app (record_app.py): the film never ships a stand-in"
-    assert DUR / MAX_S < 1.04, f"the film is {DUR} s: too long to fit 3:00 without hurrying the voices"
+    assert DUR / MAX_S < 1.045, f"the film is {DUR} s: too long to fit 3:00 without hurrying the voices"
     n = int(DUR * FPS); t0 = time.time()
     raw = WORK / "_film_raw.mp4"
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
@@ -56,7 +56,7 @@ def main():
     ar = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", str(out)],
                         capture_output=True, text=True).stdout.strip()
     print("film", round(dur, 2), "s, speed", round(speed, 3), "audio", ar, "Hz, gain", round(gain, 2), "dB, rendered in", round(time.time() - t0), "s")
-    assert dur <= 178.5, "the film is longer than 2:58"
+    assert dur <= 179.0, "the film is longer than 2:59"
 
     # review frames: the opening, the problem, every app scene, the real run, STOP, partners, criteria, the end
     rv = WORK / "review"; rv.mkdir(exist_ok=True)

@@ -17,7 +17,7 @@ import soundfile as sf
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from film import CALLOUTS, DUR, MUSIC_SWITCH, PARTNERS, S, WORK, app_meta, kw, rec_meta, timeline  # noqa: E402
+from film import CALLOUTS, DUR, MUSIC_SWITCH, PARTNERS, S, WORK, app_meta, hand_at, kw, rec_meta, timeline  # noqa: E402
 
 SR = 48000; N = int(SR * DUR)
 FUNK = HERE.parent / "music" / "Funkorama.mp3"
@@ -113,7 +113,7 @@ def main():
     a = S("meet")["start"]; add(sfx, a + 0.85, bloop()); add(sfx, a + 0.95, chime(880)); add(sfx, a + 1.1, chime(1320))
     t1 = kw("meet", "Teach it once")
     for i in range(3): add(sfx, t1 + 0.6 + i * 0.6, toc(), 0.8)
-    add(sfx, kw("meet", "recipe", -0.8), swish()); add(sfx, kw("meet", "Plain code"), thud(), 0.8)
+    add(sfx, kw("meet", "recipe", -0.8), swish()); add(sfx, kw("meet", "recipe", 0.7), thud(), 0.8)
     add(sfx, S("zero")["start"] + 0.4, swish(), 0.7); add(sfx, kw("zero", "zero tokens", -0.2), thud()); add(sfx, kw("zero", "six"), chime(1568), 0.8)
     for i in range(3): add(sfx, kw("zero", "Same answer") + 0.3 + i * 0.25, pop(), 0.6)
     # the app scenes: the tape, each press of the app's button (a soft toc), and what appears beside the app
@@ -125,6 +125,7 @@ def main():
         elif kind == "check": add(sfx, t0, pop(), 0.6)
         else: add(sfx, t0, chime(1319), 0.8)
     add(sfx, S("judge")["start"], swish(), 0.7)
+    h0 = hand_at(0)[0]; add(sfx, h0, pop(), 0.9); add(sfx, h0 + 0.05, chime(1760), 0.8)          # the hand pops out at the judge
     a = S("run")["start"]; add(sfx, a, swish(), 0.8); add(sfx, a + 1.0, thud(), 0.7)
     end_rec = a + 0.5 + rec_meta().get("run", {}).get("dur", 18) / S("run").get("speed", 1.0) - 0.6
     add(sfx, end_rec, chime(1568), 0.8); add(sfx, end_rec + 0.12, chime(2093), 0.6)
@@ -138,6 +139,7 @@ def main():
     for key in ("Guardrails", "live monitor", "kill switch", "audit trail"): add(sfx, kw("safety", key, -0.2), swish())
     add(sfx, kw("safety", "says it's", 0.2), thud(), 0.8)
     s = S("tech")
+    add(sfx, s.get("show", s["start"]), swish(), 0.8)                                            # the architecture diagram
     for i, p in enumerate(PARTNERS):
         add(sfx, kw("tech", p["name"], -0.15) if p["name"] in s["line"] else s["start"] + 0.5 + i * 1.2, swish())
     add(sfx, kw("tech", "Zero dependencies"), chime(1175), 0.7); add(sfx, kw("tech", timeline()[1].get("tests_words", "forty six")), chime(1397), 0.7)

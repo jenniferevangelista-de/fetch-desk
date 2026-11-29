@@ -7,12 +7,16 @@ frames the film needs (24 fps), and a check that the numbers Fetchy says are the
   xvfb-run -a -s "-screen 0 1280x1100x24" python video/film/record_app.py <work-dir>
       -> <work-dir>/rec/app/00000.jpg ..., <work-dir>/rec/app.json
   python video/film/record_app.py <work-dir> --dry    -> headless, nothing grabbed: runs the actions, prints the numbers
+  python video/film/record_app.py <work-dir> --assets -> only the two pictures below
+Also draws two pictures for the film with the same browser: rec/hand.png, the hand that points at the judge (Noto Emoji
+"index pointing at the viewer", Apache 2.0, as in the app video), and rec/arch.png, docs/architecture.svg.
 Needs <work-dir>/timeline.json from script.py.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +28,8 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORK = Path(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else HERE / "work"
-DRY = "--dry" in sys.argv
+DRY = "--dry" in sys.argv or "--assets" in sys.argv
+FONTS = Path(os.environ.get("FILM_FONTS", "/tmp/filmfonts"))
 FPS = 24
 VW, VH = 1280, 800
 PORT = 8812
@@ -76,7 +81,7 @@ ACTS = [
     # the recipe, the question it asks, then the backtest on thirty past cases
     (SC["ask"]["start"] - 0.4, f"await {U}(() => {F}.state.recording == null); {PRESS}", True),
     (kw("ask", "It asks", -0.3), PRESS, True),
-    (kw("ask", "And before", -0.6), PRESS, True),
+    (kw("ask", "Before going", -0.6), PRESS, True),
     (kw("ask", "replays", -0.2), PRESS, True),
     (kw("ask", "Five match", -0.1), f"{F}.focusEl('.bt-table')", False),               # all six months, the different one included
     # live: turned on, the inbox runs on its own (Ana's basket among them); the $59 replacement waits, and is approved in view
@@ -92,17 +97,41 @@ ACTS = [
                                   f"await {F}.choose('M7', 'A')", False),
     # the result panel (audit checked first, as a person would)
     (SC["result"]["start"] - 0.3, RESULT("petshop"), False),
-    (kw("result", "ninety", -0.4), f"{F}.focusEl('.cmps')", False),
+    (kw("result", "Ninety", -0.4), f"{F}.focusEl('.cmps')", False),
     # example 2, the hackathon judge: the same steps for a totally different job
     (SC["judge"]["start"] - 0.2, PRESS, True),
-    (kw("judge", "Show Fetch", -0.2), "judge_teach", True),
+    (kw("judge", "show it", -0.2), "judge_teach", True),
     (kw("judge", "Then it", -1.5), JUDGE_RUN, False),
     (kw("judge", "even one", -0.2), focus_when("#f-S2"), False),
     (SC["judge_res"]["start"] - 0.2, RESULT("judge"), False),
 ]
 
 
+def pictures(browser):
+    """rec/hand.png (transparent, cropped) and rec/arch.png (the architecture diagram, white, 2x)."""
+    (WORK / "rec").mkdir(parents=True, exist_ok=True)
+    art = browser.new_page(viewport={"width": 2100, "height": 1500})
+    svg = FONTS / "hand.svg"
+    if svg.exists():          # the vector hand stays sharp at any size
+        src = re.sub(r"<\?xml[^>]*\?>", "", svg.read_text(encoding="utf-8")).replace("<svg ", "<svg id='fetch-hand' width='900' height='900' ", 1)
+    else:                     # fallback: the emoji font
+        src = ("<span id='fetch-hand' style=\"display:inline-block;font-size:420px;line-height:1.2;"
+               "font-family:'Noto Color Emoji','Segoe UI Emoji','Apple Color Emoji',sans-serif\">\U0001FAF5</span>")
+    art.set_content(f"<body style='margin:0;background:transparent'>{src}</body>")
+    art.locator("#fetch-hand").screenshot(path=str(WORK / "rec" / "hand.png"), omit_background=True)
+    arch = (ROOT / "docs" / "architecture.svg").read_text(encoding="utf-8").replace("<svg ", "<svg id='fetch-arch' width='2000' height='1408' ", 1)
+    art.set_content(f"<body style='margin:0;background:#fff'>{arch}</body>")
+    art.locator("#fetch-arch").screenshot(path=str(WORK / "rec" / "arch.png"))
+    art.close()
+    print("pictures: hand from", "Noto Emoji SVG" if svg.exists() else "the emoji font", "| architecture.svg")
+
+
 def main():
+    if "--assets" in sys.argv:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch(**({"channel": "msedge"} if os.name == "nt" else {}))
+            pictures(b); b.close()
+        return
     if not DRY:
         assert shutil.which("ffmpeg"), "ffmpeg is needed"
     out = WORK / "rec" / "app"
@@ -118,6 +147,7 @@ def main():
             browser = pw.chromium.launch(headless=DRY, ignore_default_args=["--enable-automation"], **kw_launch,
                                          args=["--window-position=0,0", f"--window-size={VW},{VH + 200}", "--no-first-run",
                                                "--disable-infobars", "--hide-scrollbars"])
+            pictures(browser)
             ctx = browser.new_context(no_viewport=not DRY, viewport={"width": VW, "height": VH} if DRY else None,
                                       color_scheme="light", locale="en-US")
             page = ctx.new_page()
@@ -193,7 +223,8 @@ def main():
     pet, judge = TL["pet"], TL["judge"]
     p, j = got.get("petshop", {}), got.get("judge", {})
     less = int((1 - p.get("tokens", 0) / max(1, p.get("cases", 1) * AGENT_TOK)) * 100 + 0.5) if p else None
-    have = {"pet": {"cases": p.get("cases"), "alone": p.get("alone"), "less": less, "min": p.get("handMin")},
+    have = {"pet": {"cases": p.get("cases"), "alone": p.get("alone"), "asked": p.get("asked"), "agent": p.get("agent"), "less": less,
+                    "min": p.get("handMin")},
             "judge": {"cases": j.get("cases"), "min": j.get("handMin")}}
     bad = [f"MISMATCH {k}: narration {want}, page {have[k]}" for k, want in (("pet", pet), ("judge", judge)) if have[k] != want]
     console += bad
