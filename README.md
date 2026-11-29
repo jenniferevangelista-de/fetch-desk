@@ -14,7 +14,7 @@ The app on the left has only buttons and results. **Fetchy**, the pup on the rig
 
 [![Fetch in numbers: 0 tokens and 0.06 ms per repeat case, Stop all in 1.3 ms, Trap Pack 20/20, backtest 25/30, US$ 0 to run repeats](docs/numbers.svg)](#in-numbers)
 
-**Contents:** [What makes Fetch different](#what-makes-fetch-different) · [Architecture](#architecture) · [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
+**Contents:** [What makes Fetch different](#what-makes-fetch-different) · [Architecture](#architecture) · [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Code graph](#partner-tool-graphify) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
 
 ## What makes Fetch different
 
@@ -130,6 +130,11 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
 | Tests + CI | 36 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 621 nodes, 1,474 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
+
+### Partner tool: Graphify
+
+[Graphify](https://github.com/Graphify-Labs/graphify) (open source) mapped Fetch's code into a knowledge graph in GitHub Actions, in code-only mode: tree-sitter parsing, no model, no key. It found the safety paths in the code alone, without reading this README: `shift()` calls `runAgent()`, `runAgent()` → `guardedCall()` → `checkReply()`, `guardedCall()` calls `withDisclosure()`, and `run()` calls `needsApproval()`. Open the [interactive graph](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html) or the [call flow](https://jenniferevangelista-de.github.io/fetch-desk/graph/callflow.html), or let your coding agent query it over MCP with no account: `pip install "graphifyy[mcp]"`, then `claude mcp add fetch-graph -- graphify-mcp docs/graph/graph.json`. Details: [docs/graph/](docs/graph/).
 
 ## The four safety items, all enforced in code ([SAFETY.md](SAFETY.md))
 
@@ -189,6 +194,7 @@ index.html, web/ the live demo; web/guide.js is what Fetchy says, web/voice/ his
 cli.mjs          unattended shift, stop/resume, verify/replay, trap-pack
 mcp/server.mjs   recipes as MCP tools (stdio, no dependencies)
 bench/, traces/  measurements and hash-chained traces from GitHub Actions
+docs/graph/      the code as a knowledge graph (Graphify), built in GitHub Actions
 tests/           engine, scenarios, safety, Trap Pack results, parity with the Python Clerk
 scripts/         voice lines, README screenshots, MCP smoke test
 video/           the demo video, recorded and built in GitHub Actions (video/make_video.py)

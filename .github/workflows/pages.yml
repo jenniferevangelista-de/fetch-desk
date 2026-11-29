@@ -1,5 +1,5 @@
 name: pages
-# Publishes the live demo (index.html + web/ + src/ + bench results) to GitHub Pages.
+# Publishes the live demo (index.html + web/ + src/ + bench results) and the Graphify code graph to GitHub Pages.
 # Skipped while the repository is private (Pages on private repos needs a paid plan).
 on:
   push:
@@ -29,6 +29,7 @@ jobs:
           mkdir -p _site/bench
           cp -r index.html web src _site/
           cp bench/*.json _site/bench/
+          mkdir -p _site/graph && cp docs/graph/*.html docs/graph/graph.json _site/graph/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
