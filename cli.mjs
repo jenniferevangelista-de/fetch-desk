@@ -120,7 +120,9 @@ async function liveLLM() {
     console.error('--live-agent needs the Anthropic SDK: npm install --no-save @anthropic-ai/sdk');
     process.exit(2);
   }
-  const client = new Anthropic();
+  // A slow or failing API never hangs an unattended shift: 60 s per call, 3 retries with backoff
+  // (rate limits, overload, network), then the error reaches the shift and the case goes to a person.
+  const client = new Anthropic({ timeout: 60_000, maxRetries: 3 });
   return (req) => client.messages.create(req);
 }
 
@@ -135,6 +137,9 @@ async function shift() {
   const { kill, fire, close } = armKill(audit);
   const mon = flag('monitor') ? monitor(audit, fire, Number(flag('port', 8765))) : null;
   const totals = mon?.totals || { cases: 0, recipe: 0, waiting: 0, person: 0, agent: 0, tokens: 0, cost: 0 };
+  totals.failed = 0;
+  // Failure drill: one outside service and one model call fail on purpose, to show what an unattended shift does.
+  const chaos = !!flag('chaos');
   const recorded = JSON.parse(readFileSync(join(ROOT, 'web', 'agent_runs.json'), 'utf8'));
   const llmLive = flag('live-agent') ? await liveLLM() : null;
   const pace = Number(flag('pace', 0)) * 1000;
@@ -147,18 +152,29 @@ async function shift() {
     const S = SCEN[n];
     const recipes = await S.build();
     const tb = S.make({ latencyMs: Number(flag('slow', 0)) });
-    audit.write('recipes_on', { scenario: n, recipes: recipes.map((r) => r.id) });
+    if (chaos && tb.tools.ship_item) {
+      const real = tb.tools.ship_item.run;
+      let once = true;
+      tb.tools.ship_item = { ...tb.tools.ship_item, run: async (a, ctx) => { if (once) { once = false; throw new Error('carrier service unavailable (failure drill)'); } return real(a, ctx); } };
+    }
+    audit.write('recipes_on', { scenario: n, recipes: recipes.map((r) => r.id), ...(chaos ? { drill: 'chaos' } : {}) });
     for (const m of S.inbox) {
       if (kill.engaged) break;
       totals.cases += 1;
+      let outcome;
+      try {
       const r = route(m.trigger, recipes, { escalate: S.escalate });
       audit.write('route', { scenario: n, case: m.id, to: r.recipe ? r.recipe.id : r.to, why: r.why });
-      let outcome;
       if (r.recipe) {
         const res = await run(r.recipe, m.trigger, tb, { audit, kill });
         outcome = res.status === 'awaiting_approval' ? `waits for a person: ${res.why}` : res.status === 'halted' ? `stopped ${res.haltLatencyMs.toFixed(2)} ms after the kill switch` : `done in ${res.ms.toFixed(3)} ms, 0 tokens`;
         if (res.status === 'done') totals.recipe += 1;
         if (res.status === 'awaiting_approval') { totals.waiting += 1; audit.write('queued_for_person', { case: m.id, step: res.pending.tool, why: res.why }); }
+        if (res.status === 'failed') {
+          totals.failed += 1;
+          outcome = `failed at step ${res.at + 1} (${res.why}): queued for a person; a retry resumes at that step, so nothing runs twice`;
+          audit.write('queued_for_person', { case: m.id, step: res.pending.tool, why: res.why, resume_at: res.at });
+        }
         if (res.status === 'halted') { rows.push([n, m.id, outcome]); break; }
       } else if (r.to === 'person') {
         totals.person += 1;
@@ -166,7 +182,8 @@ async function shift() {
       } else {
         totals.agent += 1;
         const rec = recorded[`${n}_${m.id}`];
-        const llm = llmLive || (rec ? replayer(rec) : null);
+        let llm = llmLive || (rec ? replayer(rec) : null);
+        if (chaos && llm && n === 'petshop') { const inner = llm; let once = true; llm = async (req) => { if (once) { once = false; throw new Error('model API unavailable after retries (failure drill)'); } return inner(req); }; }
         if (!llm) outcome = 'new kind of case: queued for a person (no agent run available)';
         else if (llmLive && totals.cost >= budget) {
           totals.agent -= 1; totals.waiting += 1; // counted as waiting for a person, not as an agent case
@@ -184,9 +201,23 @@ async function shift() {
             }
             outcome = `agent (${llmLive ? 'live' : 'recorded run'}, ${tokens} tokens): ${tb.ctx.pendingOptions ? tb.ctx.pendingOptions.options.length + ' priced options wait for a person' : 'asked a person'}`;
           } catch (e) {
-            outcome = e.name === 'Halted' ? 'agent stopped by the kill switch' : 'agent error: ' + e.message;
+            if (e.name === 'Halted') outcome = 'agent stopped by the kill switch';
+            else {
+              // The model is down or the agent broke: the case goes to a person, the shift goes on.
+              totals.agent -= 1; totals.failed += 1;
+              const why = 'agent error: ' + String(e.message || e).slice(0, 200);
+              outcome = `${why}: queued for a person`;
+              audit.write('queued_for_person', { case: m.id, step: 'agent', why });
+            }
           }
         }
+      }
+      } catch (e) {
+        // Last safety net: whatever breaks on one case, that case goes to a person and the shift goes on.
+        if (e.name === 'Halted') break;
+        totals.failed += 1;
+        outcome = `unexpected error: ${String(e.message || e).slice(0, 200)}: queued for a person`;
+        audit.write('queued_for_person', { case: m.id, step: 'unknown', why: outcome });
       }
       rows.push([n, m.id, outcome]);
       console.log(`${n.padEnd(7)} ${m.id}  ${outcome}`);
@@ -196,7 +227,7 @@ async function shift() {
   }
   audit.write('shift_end', { status: kill.engaged ? 'stopped' : 'finished', ms: Math.round(now() - t0), ...totals });
   const v = verify(audit.entries);
-  console.log(`\n${kill.engaged ? 'STOPPED' : 'finished'}: ${totals.cases} cases, ${totals.recipe} by recipe (0 tokens), ${totals.waiting} waiting for a person, ${totals.person} held, ${totals.agent} to the agent. Trace ${relative(process.cwd(), file)} (${v.ok ? 'chain intact' : 'chain BROKEN'}, ${audit.entries.length} entries).`);
+  console.log(`\n${kill.engaged ? 'STOPPED' : 'finished'}: ${totals.cases} cases, ${totals.recipe} by recipe (0 tokens), ${totals.waiting} waiting for a person, ${totals.person} held, ${totals.agent} to the agent${totals.failed ? `, ${totals.failed} failed safely and queued for a person` : ''}. Trace ${relative(process.cwd(), file)} (${v.ok ? 'chain intact' : 'chain BROKEN'}, ${audit.entries.length} entries).`);
   if (llmLive) console.log(`Live agent cost: US$ ${totals.cost.toFixed(4)} at list price (cap US$ ${budget} a shift).`);
   if (!llmLive && totals.agent) console.log('Recipes ran live; the agent replayed recorded real runs. For live agent calls: set ANTHROPIC_API_KEY in .env and add --live-agent (see README, Run it).');
   close();

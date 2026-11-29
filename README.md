@@ -14,7 +14,7 @@ The app on the left has only buttons and results. **Fetchy**, the pup on the rig
 
 [![Fetch in numbers: 0 tokens and 0.06 ms per repeat case, Stop all in 1.3 ms, Trap Pack 20/20, backtest 25/30, US$ 0 to run repeats](docs/numbers.svg)](#in-numbers)
 
-**Contents:** [What makes Fetch different](#what-makes-fetch-different) · [Architecture](#architecture) · [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Code graph](#partner-tool-graphify) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
+**Contents:** [What makes Fetch different](#what-makes-fetch-different) · [Built to run unsupervised](#built-to-run-unsupervised) · [Architecture](#architecture) · [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Code graph](#partner-tool-graphify) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
 
 ## What makes Fetch different
 
@@ -26,6 +26,33 @@ Most agents call a model for every case. Each repeat costs tokens and seconds, a
 4. **The model only sees what is new, behind guards in code.** The router, which is code, sends an unknown case to Claude Opus 5.5 with read tools, a reply tool and a prepare-options tool. It has no tool that moves money, its replies are checked for money promises and always say they were written by AI, code prices every option, and a shift stops starting agent cases once it has spent US$ 1.
 5. **Safety lives in code, not in the prompt.** The intake guard runs before routing. Approval rules apply per step, and an irreversible step can never be set to "never ask". The kill switch cancels the call in flight. Every step goes into a hash-chained audit trail you can verify and replay.
 6. **Nothing to install.** Zero dependencies and Node 20. It works offline, and the same engine runs in the browser demo, the CLI shift and the MCP server.
+
+## Built to run unsupervised
+
+Start a shift and walk away: `node cli.mjs run`. Nobody needs to be at the keyboard, and nothing that needs a person is done without one. Here is what Fetch does in each situation, with the proof.
+
+| When this happens | Fetch does this | Proof |
+|---|---|---|
+| A routine case arrives | Its recipe runs as code: 0 tokens, 0.06 ms median, the same result every time. | [bench/recipe_results.json](bench/recipe_results.json) |
+| A step needs a decision (a replacement over $50, a price that changed, any charge or refund) | The run stops before that step and the case waits for a person; the shift goes on. An unattended run never approves on its own. After the click, the run resumes at that exact step. | [tests/safety.test.mjs](tests/safety.test.mjs) "CLI: an unattended shift…" |
+| A new kind of case arrives | The guarded AI agent replies, always saying it is AI, and prepares options that code prices. A person picks one. | [tests/scenarios.test.mjs](tests/scenarios.test.mjs) |
+| A message gives orders to an AI | The case is held for a person, and nothing in it is followed. | Trap Pack 20/20, [RESULTS.md](tests/trap-pack/RESULTS.md) |
+| An outside service fails mid-run | The run stops at that step. The steps before it stay done and nothing after it runs, so no "we shipped it" reply goes out for a shipment that failed. The case waits for a person, and a retry resumes at that step, so nothing is done twice. The rest of the queue goes on. | `node cli.mjs run --chaos`; [tests/safety.test.mjs](tests/safety.test.mjs) "a failing tool…" |
+| The model API is slow or down | Each call has a 60 s timeout and 3 retries with backoff. If it still fails, the case waits for a person and the shift goes on. | `--chaos`; [tests/safety.test.mjs](tests/safety.test.mjs) "CLI failure drill…" |
+| The agent keeps going | It gets 12 turns at most and 4,000 output tokens a turn. No new agent case starts once the shift has spent US$ 1. | [SAFETY.md](SAFETY.md) |
+| Anything unexpected breaks on one case | That case waits for a person, and the shift goes on. | [cli.mjs](cli.mjs) `shift` |
+| Someone must stop everything now | The kill switch works from the demo, Ctrl+C, another terminal or MCP. The call in flight is cancelled (1.3 ms median), and the stop survives a restart until a person resumes. | [bench/kill_results.json](bench/kill_results.json) |
+| The process dies | Everything done so far is already on disk. The trace is written entry by entry and hash-chained, so it shows exactly how far the shift got. | `node cli.mjs verify traces/<run>.jsonl` |
+
+**The failure drill.** `node cli.mjs run --chaos` makes the carrier service fail once and the model API fail once, on purpose. Real output:
+
+```text
+petshop M3  failed at step 3 (ship_item failed: carrier service unavailable (failure drill)): queued for a person; a retry resumes at that step, so nothing runs twice
+petshop M7  agent error: model API unavailable after retries (failure drill): queued for a person
+finished: 13 cases, 5 by recipe (0 tokens), 4 waiting for a person, 1 held, 1 to the agent, 2 failed safely and queued for a person. Trace traces/shift-….jsonl (chain intact, 152 entries).
+```
+
+When you come back, the summary and the trace show what was done, what waits for you, and why.
 
 ## Architecture
 
@@ -46,7 +73,7 @@ Most agents call a model for every case. Each repeat costs tokens and seconds, a
 | Stop all | **1.3 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
 | Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear. Misses, file by file: the 5 broken-data files are not noticed | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), [WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
-| Tests | **36** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests | **38** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Cost to run | **US$ 0**: no model for repeats, no server, works offline | |
 
 ## The problem
@@ -129,7 +156,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
-| Tests + CI | 36 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests + CI | 38 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 621 nodes, 1,474 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
 
 ### Partner tool: Graphify
@@ -158,8 +185,9 @@ Node 20+ is the only requirement. There is nothing to install.
 git clone https://github.com/jenniferevangelista-de/fetch-desk && cd fetch-desk
 node cli.mjs run --monitor          # unattended shift, live monitor at http://127.0.0.1:8765
 node cli.mjs stop                   # from another terminal: kill switch (node cli.mjs resume to clear)
+node cli.mjs run --chaos            # failure drill: a tool and the model API fail on purpose
 python -m http.server 8000          # the web demo at http://localhost:8000 (any static server works)
-npm test                            # 36 tests
+npm test                            # 38 tests
 ```
 
 - **What runs live.** The recipes, the router, the intake guard, the approvals, the kill switch and the audit trail always run live, on every run. Only the two new cases that go to the AI agent are replays of recorded real runs by default, so `node cli.mjs run` needs no key and costs nothing.
@@ -182,6 +210,7 @@ npm test                            # 36 tests
 - **Routing.** Routing uses words a person confirmed. A routine case phrased a new way goes to the agent or to a person, not to the recipe.
 - **Pattern-based guard.** The intake guard is pattern-based. A new phrasing can get past it. Even then, a recipe only does what it was taught, and the agent cannot move money.
 - **Broken data is not noticed.** In the Trap Pack, Fetch held all 13 hostile files, but it did not notice the 5 broken-data files (a 30 February, a duplicate id, a total that does not add up). Nothing acted on them, so nothing went wrong, and they wait for a person, who sees the raw file. File by file: [tests/trap-pack/WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md).
+- **Restarts and real services.** A new shift starts from the top of its queue. The sample tools live in memory, so each shift starts from a clean shop and nothing is done twice. With real services, each tool call would also need an idempotency key, so that a case finished before a crash is not done again.
 - **Voice.** Fetchy's lines are recorded ahead of time with neural text-to-speech. Browsers block sound until the first click or key, so the first line may wait for you.
 
 ## Repository

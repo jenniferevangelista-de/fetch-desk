@@ -88,3 +88,47 @@ test('CLI kill switch: stop from another terminal halts mid-call, cancels it, an
   const ok = spawnSync(process.execPath, [CLI, 'run', '--scenario', 'judge'], { cwd: dir, encoding: 'utf8' });
   assert.equal(ok.status, 0);
 });
+
+test('a failing tool stops the recipe at that step; a retry resumes there and repeats nothing', async () => {
+  const all = await pet.buildAll();
+  const recipe = { ...all.wrong.recipe, enabled: true };
+  const m3 = pet.INBOX.find((m) => m.id === 'M3');
+  const tb = pet.makePetshop();
+  const calls = {};
+  for (const [name, spec] of Object.entries(tb.tools)) {
+    const real = spec.run;
+    tb.tools[name] = { ...spec, run: async (a, ctx) => { calls[name] = (calls[name] || 0) + 1; return real(a, ctx); } };
+  }
+  const shipReal = tb.tools.ship_item.run;
+  let down = true;
+  tb.tools.ship_item = { ...tb.tools.ship_item, run: async (a, ctx) => { if (down) throw new Error('carrier service unavailable'); return shipReal(a, ctx); } };
+  const audit = new AuditLog();
+  const res = await run(recipe, m3.trigger, tb, { audit });
+  assert.equal(res.status, 'failed');
+  assert.equal(recipe.steps[res.at].tool, 'ship_item');
+  assert.match(res.why, /carrier service unavailable/);
+  assert.equal(tb.ctx.db.outbox.length, 0, 'no reply goes out after a failed step (nobody is told "shipped")');
+  assert.ok(audit.entries.some((e) => e.kind === 'step_failed'));
+  const before = { ...calls };
+  down = false; // the service is back; a person retries
+  const again = await run(recipe, m3.trigger, tb, { audit, resumeFrom: res.state });
+  assert.equal(again.status, 'done');
+  for (const t of recipe.steps.slice(0, res.at).map((s) => s.tool)) assert.equal(calls[t], before[t], `${t} ran twice`);
+  assert.equal(tb.ctx.db.outbox.length, 1, 'the reply goes out once, after the shipment');
+  assert.ok(verify(audit.entries).ok);
+});
+
+test('CLI failure drill: a tool and the model API fail, both cases go to a person, the shift finishes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fetch-'));
+  const r = spawnSync(process.execPath, [CLI, 'run', '--chaos'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /finished: 13 cases/);
+  assert.match(r.stdout, /2 failed safely and queued for a person/);
+  const file = join(dir, 'traces', readdirSync(join(dir, 'traces'))[0]);
+  const v = spawnSync(process.execPath, [CLI, 'verify', file], { encoding: 'utf8' });
+  assert.equal(v.status, 0);
+  const entries = readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const queued = entries.filter((e) => e.kind === 'queued_for_person').map((e) => e.data.case);
+  assert.ok(queued.includes('M3') && queued.includes('M7'), 'the failed tool case and the failed agent case both wait for a person');
+  assert.ok(!/"decision":"approved"/.test(readFileSync(file, 'utf8')), 'nothing is approved on its own');
+});

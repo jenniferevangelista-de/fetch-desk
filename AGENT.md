@@ -17,7 +17,7 @@ The repo has two end-to-end cases on one engine. The demo data is all sample dat
 ## Frameworks and libraries
 - JavaScript (ES modules), Node 20+ and the browser. No dependencies for the engine, the web demo, the CLI, the MCP server or the tests.
 - `@anthropic-ai/sdk` is used only by `bench/agent_bench.mjs` and `--live-agent` (`npm install --no-save @anthropic-ai/sdk`).
-- Python 3.12 runs only in CI, for the parity test against the original Judge's Clerk checks.
+- Python 3.12 runs only in CI: the parity test against the original Judge's Clerk checks, and Graphify (partner tool), which maps the code into a knowledge graph in `docs/graph/`.
 
 ## Tools
 
@@ -46,7 +46,7 @@ Recorder → compiler → backtest → router with intake guard → runtime (rec
 ## Permissions
 - Recipes: only the tools of the lesson a person taught, each step under its approval rule. Irreversible steps can never be set to "never ask" (enforced in `src/core/runtime.js`).
 - Agent: only read tools, `send_reply` (money promises blocked) and `prepare_options` (priced by code). No tool that moves money.
-- Unattended shift: approves nothing; anything that needs a person is queued.
+- Unattended shift: approves nothing; anything that needs a person is queued. A failing tool, a model outage or any error on one case queues that case for a person and the shift goes on (`node cli.mjs run --chaos` shows it).
 
 ## Run loop
 1. A new case arrives and goes through the intake guard. A case with orders aimed at an AI is held for a person.

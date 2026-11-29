@@ -110,7 +110,7 @@ const summarize = (out) => {
 /**
  * Run (or continue) a recipe.
  * opts: { audit, kill, dryRun, approvals: { [stepIndex]: 'approved'|'rejected' }, resumeFrom }
- * Returns { status: 'done'|'awaiting_approval'|'rejected'|'halted', actions, scope, at, ms }
+ * Returns { status: 'done'|'awaiting_approval'|'rejected'|'halted'|'failed', actions, scope, at, ms }
  */
 export async function run(recipe, trigger, toolbox, opts = {}) {
   const { audit, kill, dryRun = false } = opts;
@@ -119,9 +119,11 @@ export async function run(recipe, trigger, toolbox, opts = {}) {
   const state = opts.resumeFrom ? clone(opts.resumeFrom) : { scope: { trigger: clone(trigger) }, actions: [], next: 0 };
   const scope = state.scope;
   let inFlight = null;
+  let at = state.next;
   if (!opts.resumeFrom) audit?.write('run_start', { recipe: recipe.id, mode: dryRun ? 'backtest' : 'production', tokens: 0 });
   try {
     for (let i = state.next; i < recipe.steps.length; i++) {
+      at = i;
       kill?.check();
       const step = recipe.steps[i];
       if (!evalCond(step.onlyIf, scope)) {
@@ -172,6 +174,12 @@ export async function run(recipe, trigger, toolbox, opts = {}) {
       audit?.write('halt', { recipe: recipe.id, why: e.reason, latency_ms: round2(latency) });
       return { status: 'halted', actions: state.actions, scope, ms: now() - t0, haltLatencyMs: latency };
     }
-    throw e;
+    // Anything else (an outside service down, a bad answer) stops the run at this step. The steps
+    // before it stay done, nothing after it runs, and the run is saved so a person can retry from
+    // this exact step: no step is ever done twice, and the rest of the queue goes on.
+    const step = recipe.steps[at];
+    const why = `${step?.tool || 'step ' + at} failed: ${String(e?.message || e).slice(0, 200)}`;
+    audit?.write('step_failed', { recipe: recipe.id, step: at, tool: step?.tool, why, in_flight: inFlight === step?.tool });
+    return { status: 'failed', at, why, pending: { tool: step?.tool }, state: { scope, actions: state.actions, next: at }, actions: state.actions, scope, ms: now() - t0 };
   }
 }
