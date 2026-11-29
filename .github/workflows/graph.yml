@@ -1,0 +1,49 @@
+name: graph
+# Maps Fetch's code into a knowledge graph with Graphify (open source, Apache-2.0,
+# github.com/Graphify-Labs/graphify). Code only: tree-sitter AST, no model, no key,
+# nothing leaves the runner. The result is uploaded as an artifact and committed by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  graph:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Graphify
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "graphifyy[mcp]"
+          graphify --version || true
+      - name: Build the graph (code only, no LLM backend)
+        env:
+          GRAPHIFY_BACKEND: none
+        run: |
+          graphify extract . --code-only --exclude "video/**" --exclude "web/voice/**" --exclude "docs/**" --exclude "tests/trap-pack/**"
+          ls -la graphify-out
+      - name: Call-flow view
+        run: graphify export callflow-html || echo "callflow export not available in this version"
+      - name: Sample questions against the graph
+        run: |
+          {
+            echo '# Asking the graph'
+            echo
+            echo 'Real output of the Graphify CLI on this repository, from GitHub Actions.'
+            for q in 'path "route" "runAgent"' 'path "guardedCall" "withDisclosure"' 'path "run" "needsApproval"' 'explain "KillSwitch"' 'explain "AuditLog"' 'query "how does a case reach the AI agent?"'; do
+              echo
+              echo "## graphify $q"
+              echo
+              echo '```text'
+              eval graphify $q 2>&1 | head -60 || true
+              echo '```'
+            done
+          } > graphify-out/QUERIES.md
+          cat graphify-out/QUERIES.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graph
+          path: graphify-out/
