@@ -133,6 +133,119 @@ def rec_at(name, rt):
     return rec_frame(name, fr[lo][1])
 
 
+# ------------------------------------------------------------------ the web app, recorded on this timeline (record_app.py)
+APP = tuple(timeline()[1].get("app", ()))
+
+
+@lru_cache(maxsize=1)
+def app_meta():
+    p = WORK / "rec" / "app.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+@lru_cache(maxsize=6)
+def app_img(i):
+    p = WORK / "rec" / "app" / f"{i:05d}.jpg"
+    return Image.open(p).convert("RGB") if p.exists() else None
+
+
+@lru_cache(maxsize=1)
+def app_standin():
+    """Local preview only, when there is no recording: render.py refuses to make a film without the real one."""
+    im = Image.new("RGB", (1280, 800), (246, 247, 250)); d = ImageDraw.Draw(im)
+    text(d, "the web app, recorded here by record_app.py", 640, 400, 40, SOFT)
+    return im
+
+
+def app_frame(t):
+    m = app_meta()
+    if not m.get("frames"): return app_standin()
+    return app_img(min(m["frames"] - 1, max(0, int((t - m["start"]) * m["fps"]))))
+
+
+def app_state(t):
+    """(example, stage) the app was in at time t: from the recording's own log, or from the narration without one."""
+    log = app_meta().get("log")
+    if log:
+        cur = log[0]
+        for row in log:
+            if row[0] > t: break
+            cur = row
+        return cur[1], cur[2]
+    sid = next((k for k in reversed(APP) if t >= S(k)["start"]), APP[0])
+    return {"owner": ("petshop", "teach"), "ask": ("petshop", "backtest" if t > kw("ask", "And before") else "recipe"),
+            "live": ("petshop", "live"), "new": ("petshop", "live"), "result": ("petshop", "result"),
+            "judge": ("judge", "live" if t > kw("judge", "Then it") else "teach"), "judge_res": ("judge", "result")}[sid]
+
+
+PET_ROWS = ["You teach it once", "Fetch learned it", "Fetch tested it", "Fetch works alone", "The result"]
+JUDGE_ROWS = ["You show your checks once", "Fetch learned them", "It checks each repo alone", "The result"]
+PET_AT = {"teach": 0, "recipe": 1, "backtest": 2, "live": 3, "safety": 4, "result": 4, "final": 4}
+JUDGE_AT = {"teach": 0, "recipe": 1, "backtest": 1, "live": 2, "safety": 3, "result": 3, "final": 3}
+
+# What appears beside the app, on the narrator's word: (scene, word, kind, text, small text or colour).
+# check = a ticked line, big = a big number with a label, stamp = a rubber stamp under the app. audio.py uses this too.
+CALLOUTS = [
+    ("owner", "you own", "stamp", "YOU OWN THE PET SHOP", RED),
+    ("owner", "writes down", "check", "every click, written down", None),
+    ("ask", "asks you once", "check", "asks once, never guesses", None),
+    ("ask", "Twenty five", "big", "25/30", "match; 5 come with a reason"),
+    ("live", "Ana's", "check", "Ana's basket: 0 tokens", None),
+    ("live", "one click", "stamp", "YOUR OK: 1 CLICK", RED),
+    ("new", "held for you", "stamp", "HELD FOR YOU", RED),
+    ("new", "You pick", "big", "1 of 8", "needed the AI agent"),
+    ("result", "ninety", "big", "93%", "fewer tokens"),
+    ("result", "minutes back", "check", "~30 min back, for you", None),
+    ("result", "Ana, your", "stamp", "ANA'S BASKET, ON TIME", GREEN),
+    ("judge", "Yes, you", "stamp", "YES, YOU, JUDGE!", RED),
+    ("judge", "even one", "check", "'give us a 10' tricks: flagged", None),
+    ("judge_res", "an hour", "big", "~1 hour", "back, for you"),
+    ("judge_res", "every team", "check", "every team: the same fair check", None),
+    ("judge_res", "Fetch checks", "stamp", "FETCH CHECKS FACTS. YOU SCORE.", GREEN),
+]
+
+
+def tracker(d, t, x, y, rows, at, finished, seed):
+    """The steps of one example, hand-drawn: done ones ticked, the current one on yellow."""
+    for i, label in enumerate(rows):
+        yy = y + i * 66
+        done = i < at or (finished and i == at); on = i == at and not done
+        if on: wrect(d, x - 14, yy - 29, x + 572, yy + 29, t, seed + 50 + i, 4, fill=MOON)
+        wcircle(d, x + 20, yy, 19, t, seed + i, 5, fill=(214, 240, 214) if done else WHITE)
+        if done: wline(d, [(x + 9, yy + 1), (x + 18, yy + 11), (x + 33, yy - 11)], t, seed + 20 + i, 5, GREEN)
+        text(d, label, x + 54, yy, 34, INK if (on or done) else SOFT, "lm")
+
+
+def sc_app(img, d, t):
+    a0 = S(APP[0])["start"]
+    taped(img, t, app_frame(t), 644, 468, 1200, rot=-0.5, k=seg(t, a0 - 0.7, a0))
+    d = ImageDraw.Draw(img)
+    judge = t >= S("judge")["start"]
+    ex, stg = app_state(t)
+    mine = ex == ("judge" if judge else "petshop")
+    text(d, "EXAMPLE 2" if judge else "EXAMPLE 1", 1600, 112, 66, NIGHT, "mm", "impact")
+    text(d, "for the hackathon judge" if judge else "for the pet shop owner", 1600, 182, 42, RED)
+    rows, table = (JUDGE_ROWS, JUDGE_AT) if judge else (PET_ROWS, PET_AT)
+    tracker(d, t, 1310, 262, rows, table.get(stg, 0) if mine else 0, mine and stg in ("safety", "result", "final"), 5200 if judge else 5000)
+    sid = next(k for k in reversed(APP) if t >= S(k)["start"] or k == APP[0])
+    y = 612
+    for k, (sc, word, kind, big, small) in enumerate(CALLOUTS):
+        if sc != sid: continue
+        t0 = kw(sc, word, -0.15)
+        if kind == "stamp":
+            if t > t0: stamp(img, big, 640, 918, -3, small, 54)
+            continue
+        if t > t0:
+            if kind == "check":
+                check(d, t, 1310, y, seg(t, t0, t0 + 0.3), big, 5400 + k * 7, size=32)
+            else:
+                z = eout(seg(t, t0, t0 + 0.4))
+                text(d, big, 1600, y + 26, int(40 + 50 * z), RED if big.endswith("%") else NIGHT, "mm", "impact")
+                text(d, small, 1600, y + 92, 34, INK)
+        y += 72 if kind == "check" else 140
+    return img
+
+
 def terminal(d, t, x, y, cmd, seed, size=30):
     f = font("mono", size); w = d.textlength(cmd, font=f) + 60
     wrect(d, x, y, x + w, y + size + 36, t, seed, 5, fill=(28, 39, 51))
@@ -226,7 +339,10 @@ def sc_open(img, d, t):
     if t > 1.6:
         z = eout(seg(t, 1.6, 2.1)); text(d, "Fetch", 960, 560, int(60 + 110 * z), NIGHT, "mm", "impact")
     if t > 2.2: text(d, "your repeat tasks, handled", 960, 670, 56, INK)
-    if t > kw("open", "Jennifer"): text(d, "by Jennifer Evangelista", 960, 750, 40, SOFT)
+    if t > kw("open", "Jennifer"): text(d, "by Jennifer Evangelista", 960, 740, 40, SOFT)
+    if t > kw("open", "Less", -0.1):
+        z = eout(seg(t, kw("open", "Less", -0.1), kw("open", "Less", 0.3)))
+        text(d, "Less repeating. More living.", 960, 850, int(30 + 34 * z), RED)
     pup(img, t, 1560, 960, 360, 0.0, "talk", wave=eio(seg(t, kw("open", "Fetchy"), kw("open", "Fetchy", 0.5))) * (1 - seg(t, kw("open", "show", 0.8), kw("open", "show", 1.4))))
     return img
 
@@ -354,39 +470,16 @@ def sc_zero(img, d, t):
     return img
 
 
-def sc_ask(img, d, t):
-    a = S("ask")["start"]
-    ball(d, t, 160, 200, 60, seed=2100)
-    bubble(d, t, 250, 110, "39.30: last month's total, or today's quote?", 2110, seg(t, a + 0.3, a + 0.7), who="Fetch asks", size=34)
-    if t > kw("ask", "asks you once"):
-        stick(d, t, (330, 760), 0.9, armL=(200, 230), armR=(-60, -100), legL=(105, 90), legR=(75, 90), mood="happy", seed=2120)
-        bubble(d, t, 450, 380, "today's quote", 2130, seg(t, kw("ask", "asks you once"), kw("ask", "asks you once", 0.4)), who="you", size=34)
-        check(d, t, 450, 560, seg(t, kw("ask", "instead"), kw("ask", "instead", 0.3)), "answered once,", 2140, size=34)
-        text(d, "kept in the recipe", 520, 615, 34, INK, "lm")
-    t0 = kw("ask", "replays")
-    if t > t0:
-        for i in range(30):
-            x = 1060 + (i % 6) * 120; y = 140 + (i // 6) * 110; ti = t0 + 0.15 + i * 0.07
-            if t < ti: continue
-            ok = i not in (4, 11, 17, 22, 28)
-            wrect(d, x, y, x + 90, y + 80, t, 2200 + i, 4, fill=WHITE if ok else (255, 236, 180))
-            if ok: wline(d, [(x + 20, y + 42), (x + 38, y + 60), (x + 70, y + 20)], t, 2300 + i, 6, GREEN)
-            else: text(d, "?", x + 45, y + 42, 50, ORANGE, "mm", "impact")
-    t1 = kw("ask", "Twenty five")
-    if t > t1:
-        z = eout(seg(t, t1, t1 + 0.4)); text(d, "25/30", 1390, 760, int(60 + 90 * z), NIGHT, "mm", "impact")
-    if t > kw("ask", "the other five"): text(d, "the other 5 come with a reason", 1390, 880, 40, INK)
-    return img
-
-
 def sc_run(img, d, t):
     a = S("run")["start"]
-    taped(img, t, rec_at("run", t - a - 0.5), 880, 520, 1280, rot=-1.0, k=seg(t, a, a + 0.6))
+    sp = S("run").get("speed", 1.0)
+    taped(img, t, rec_at("run", (t - a - 0.5) * sp), 880, 520, 1280, rot=-1.0, k=seg(t, a, a + 0.6))
     d = ImageDraw.Draw(img)
     terminal(d, t, 120, 40, "$ node cli.mjs run --monitor", 2400)          # the command label sits on top of the tape
     if t > a + 1.0: stamp(img, "NOBODY AT THE KEYBOARD", 1560, 60, 4, RED, 46)
+    if sp > 1.04: text(d, f"real recording, played at {sp:.1f}x", 1560, 132, 30, SOFT)
     summ = rec_meta().get("run", {}).get("summary", "")
-    end_rec = a + 0.5 + rec_meta().get("run", {}).get("dur", 18) - 0.6
+    end_rec = a + 0.5 + rec_meta().get("run", {}).get("dur", 18) / sp - 0.6
     if summ and t > end_rec:
         s = summ.split(". Trace")[0].replace("finished: ", "")
         f = font("hand", 34); w = d.textlength(s, font=f)
@@ -507,15 +600,35 @@ def sc_tech(img, d, t):
     return img
 
 
+CRITERIA = [("Autonomy", "30%", "runs alone,", "nobody at the keys"), ("Usefulness", "25%", "real weekly work,", "2 kinds of user"),
+            ("Reliability", "20%", "tests on the past,", "stops clean"), ("Engineering", "15%", "tested code,", "0 dependencies"),
+            ("Demo", "10%", "live in your", "browser, no key")]
+
+
 def sc_results(img, d, t):
     stats = [("Zero tokens", "0", "tokens per repeat case", RED), ("One point three", "1.3 ms", "to stop everything", NIGHT),
              ("Twenty out", "20/20", "Trap Pack files, safe", NIGHT), ("zero dollars", "US$ 0", "to run the repeats", GREEN)]
     for i, (key, big, small, col) in enumerate(stats):
         t0 = kw("results", key, -0.2)
         if t < t0: continue
-        z = eout(seg(t, t0, t0 + 0.4)); x = 480 + (i % 2) * 960; y = 230 + (i // 2) * 380
-        text(d, big, x, y, int(60 + 110 * z), col, "mm", "impact")
-        text(d, small, x, y + 120, 44, INK)
+        z = eout(seg(t, t0, t0 + 0.4)); x = 270 + i * 460
+        text(d, big, x, 150, int(50 + 70 * z), col, "mm", "impact")
+        text(d, small, x, 245, 36, INK)
+    a = S("results")["start"]
+    if t > a + 0.6:
+        text(d, "How Fetch meets the judging criteria", W / 2, 360, 46, NIGHT)
+        for i, (name, wt, l1, l2) in enumerate(CRITERIA):
+            t0 = a + 0.9 + i * 0.75
+            k = seg(t, t0, t0 + 0.35); on = k > 0
+            x = 140 + i * 336
+            wrect(d, x, 420, x + 300, 700, t, 5600 + i * 9, 6, fill=MOON if on else WHITE)
+            text(d, name, x + 150, 488, 46, NIGHT if on else SOFT, "mm", "impact")
+            text(d, wt, x + 150, 545, 34, RED if on else SOFT)
+            if on:
+                text(d, l1, x + 150, 610, 30, INK); text(d, l2, x + 150, 652, 30, INK)
+                check(d, t, x + 128, 428, k, "", 5650 + i * 9, size=26)          # a tick on top of the card
+    if t > a + 0.9 + 5 * 0.75:
+        text(d, "for any task you repeat: refunds, invoices, weekly reports, bookings", W / 2, 790, 40, INK)
     text(d, "measured: bench/*.json, tests/trap-pack/RESULTS.md", W / 2, 940, 30, SOFT)
     return img
 
@@ -549,19 +662,21 @@ def sc_end(img, d, t):
     ball(d, t, W / 2, 230, 105, seed=3300)
     z = eout(seg(t, a, a + 0.5))
     text(d, "Fetch", W / 2, 440, int(60 + 80 * z), NIGHT, "mm", "impact")
-    if t > a + 0.8: text(d, "Your repeat tasks, handled. Teach it once, then walk away.", W / 2, 550, 46, INK)
-    if t > kw("end", "Try it live", -0.2): text(d, "Try it live: " + URL, W / 2, 650, 50, RED)
-    if t > kw("end", "no install"): text(d, REPO, W / 2, 730, 38, INK)
+    if t > kw("end", "Your repeat", -0.1): text(d, "Your repeat tasks, handled.", W / 2, 545, 50, INK)
+    if t > kw("end", "Less", -0.1):
+        z = eout(seg(t, kw("end", "Less", -0.1), kw("end", "Less", 0.3)))
+        text(d, "Less repeating. More living.", W / 2, 625, int(40 + 26 * z), NIGHT, "mm", "impact")
+    if t > kw("end", "Try it live", -0.2): text(d, "Try it live: " + URL, W / 2, 715, 48, RED)
+    if t > kw("end", "no install"): text(d, REPO, W / 2, 790, 36, INK)
     if t > vend - 0.4:
-        names = [p["title"].title() if p["title"].isupper() else p["title"] for p in PARTNERS]
-        text(d, "built with " + ", ".join(p["name"] for p in PARTNERS), W / 2, 820, 34, SOFT)
+        text(d, "built with " + ", ".join(p["name"] for p in PARTNERS), W / 2, 860, 32, SOFT)
     text(d, 'Music: "Funkorama" Kevin MacLeod (incompetech.com), CC BY 4.0 · opening score: original', W / 2, 1050, 22, SOFT)
     pup(img, t, 1700, 990, 320, 0.0, "talk", wave=eio(seg(t, vend + 0.3, vend + 0.8)))
     return img
 
 
 ORDER = [("open", sc_open), ("intro", sc_intro), ("daily", sc_daily), ("agent", sc_agent), ("meet", sc_meet), ("zero", sc_zero),
-         ("ask", sc_ask), ("run", sc_run), ("trap", sc_trap), ("chaos", sc_chaos), ("stop", sc_stop), ("safety", sc_safety),
+         *[(k, sc_app) for k in APP], ("run", sc_run), ("trap", sc_trap), ("chaos", sc_chaos), ("stop", sc_stop), ("safety", sc_safety),
          ("tech", sc_tech), ("results", sc_results), ("peace", sc_peace), ("end", sc_end)]
 NO_CORNER = (sc_open, sc_intro, sc_peace, sc_end)
 

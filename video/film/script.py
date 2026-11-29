@@ -1,5 +1,6 @@
 """Narration and timeline for the Fetch film (paper style). Same two voices as the demo video (video/script.json):
-Jennifer opens and closes, Fetchy the pup tells the rest. Every number is from the README "In numbers" table.
+Jennifer opens and closes, Fetchy the pup tells the rest. Every number is from the README "In numbers" table or the
+app's own result panels (checked by record_app.py). The app scenes (APP) show the real web app, recorded on this timeline.
 
   python video/film/script.py <work-dir>   -> <work-dir>/voz/n*.mp3 and <work-dir>/timeline.json
 Needs <work-dir>/rec/meta.json from record.py: the two recorded scenes last as long as their real runs.
@@ -31,34 +32,54 @@ def words(n: int) -> str:
 
 TESTS_WORDS = words(TESTS)
 
-TECH = ("Under the hood: " + words(len(PARTNERS)) + " partner tools, each one really used. " + " ".join(p["say"] for p in PARTNERS)
+TECH = ("Under the hood: " + words(len(PARTNERS)) + " partner tools, each one really used: " + " ".join(p["say"] for p in PARTNERS if p["say"])
         + " Zero dependencies, and " + TESTS_WORDS + " tests on every push.")
+VOICES["pup"] = {**VOICES["pup"], "rate": "+20%"}          # a little quicker than the app video, so all of it fits in 3 minutes
+VOICES["jenni"] = {**VOICES["jenni"], "rate": "+9%"}
 
-# scene id, who speaks, line, seconds after the line
+# Numbers Fetchy says about the app's result panels: record_app.py checks them against the real page after the run.
+PET = {"cases": 8, "alone": 4, "less": 93, "min": 30}
+JUDGE = {"cases": 5, "min": 60}
+
+# scene id, who speaks, line, seconds after the line. Scenes in APP show the web app, recorded on this timeline.
+APP = ("owner", "ask", "live", "new", "result", "judge", "judge_res")
 SCENES = [
-    ("open", "jenni", "Hi, I'm Jennifer Evangelista, and I built Fetch. My pup Fetchy will show you how it works.", 0.5),
-    ("intro", "pup", "Woof! I'm Fetchy. Fetching the same ball every day is my favorite job.", 0.6),
-    ("daily", "pup", "Every day, the same task. Ana orders the same basket for her cat. A judge checks the same rules in every repo.", 0.9),
+    ("open", "jenni", "Hi, I'm Jennifer Evangelista, and I built Fetch: your repeat tasks, handled. Less repeating, more living. "
+                      "My pup Fetchy will show you how.", 0.4),
+    ("intro", "pup", "Woof! I'm Fetchy. Fetching the same ball every day is my favorite job.", 0.45),
+    ("daily", "pup", "Every day, the same task. A pet shop owner packs the same basket for Ana's cat. A judge checks the same rules "
+                     "in every repo.", 0.55),
     ("agent", "pup", "Hand it to an AI agent, and it thinks it all through again, every time: about thirteen thousand tokens and fourteen "
-                     "seconds a case. And every repeat is one more chance to be tricked.", 1.0),
-    ("meet", "pup", "Meet Fetch. Teach it once, with the buttons you already use, and it compiles your example into a recipe. Plain code.", 0.7),
-    ("zero", "pup", "Now a repeat costs zero tokens and six hundredths of a millisecond. Same answer, every time.", 0.8),
+                     "seconds a case. And every repeat is one more chance to be tricked.", 0.6),
+    ("meet", "pup", "Meet Fetch, for any task you repeat. Teach it once, and it compiles your example into a recipe. Plain code.", 0.5),
+    ("zero", "pup", "Now a repeat costs zero tokens and six hundredths of a millisecond. Same answer, every time.", 0.5),
+    ("owner", "pup", "Example one: you own the pet shop. You teach Fetch once, right in the app, and it writes down every click.", 0.4),
     ("ask", "pup", "Not sure where a value comes from? It asks you once, instead of guessing. And before going live, it replays thirty "
-                   "past cases. Twenty five match, and the other five come with a reason.", 0.8),
+                   "past cases. Twenty five match, and the other five come with a reason.", 0.45),
+    ("live", "pup", "Then it works alone. Ana's basket goes out on its own, and a fifty-nine dollar replacement waits for your one click.", 0.5),
+    ("new", "pup", "Something new? A message that orders the AI around is held for you. A customer nobody taught gets the AI agent, "
+                   "with options priced by code. You pick.", 0.45),
+    ("result", "pup", f"The result: {words(PET['cases'])} messages, {words(PET['alone'])} done alone, {words(PET['less']).replace(' ', '-')} percent "
+                      f"fewer tokens, about {words(PET['min'])} minutes back. And Ana, your customer, gets her basket on time.", 0.5),
+    ("judge", "pup", "Example two. Yes, you, judge! Show Fetch your checks on one repo, once. Then it checks every submission alone, "
+                     "even one begging AI judges for a ten.", 0.4),
+    ("judge_res", "pup", f"{words(JUDGE['cases']).capitalize()} submissions pre-checked, about an hour back for you, and every team gets "
+                         "the same fair check. Fetch checks the facts; you give the score.", 0.5),
     ("run", "pup", "Here's a real shift, with nobody at the keyboard. Routine cases run as code. A step that needs a decision waits for "
-                   "a person. And only a new kind of case goes to Claude, behind guards in code.", 0.8),
+                   "a person. And only a new kind of case goes to Claude, behind guards in code.", 0.5),
     ("trap", "pup", "Messages that try to give orders to an AI are held for a person. Twenty out of twenty Trap Pack files, "
-                    "and zero actions on hostile content.", 0.7),
-    ("chaos", "pup", "If a service or the model goes down, that case waits for a person, nothing runs twice, and the shift goes on.", 0.7),
+                    "and zero actions on hostile content.", 0.5),
+    ("chaos", "pup", "If a service or the model goes down, that case waits for a person, nothing runs twice, and the shift goes on.", 0.5),
     ("stop", "pup", "Need to stop everything? One button cancels the call in flight, in about a millisecond. And it stays stopped "
-                    "until a person says go.", 0.7),
+                    "until a person says go.", 0.6),
     ("safety", "pup", "Guardrails in code, a live monitor, a kill switch, and an audit trail you can verify and replay. And every reply "
-                      "the AI writes says it's an AI.", 0.7),
-    ("tech", "pup", TECH, 2.2),                                     # a moment to read all the cards
-    ("results", "pup", "Zero tokens a repeat. One point three milliseconds to stop. Twenty out of twenty traps. And zero dollars to run.", 0.8),
-    ("peace", "pup", "Teach it once, then walk away. Ana gets her basket, the judge gets the checks, and I get my ball!", 1.0),
-    ("end", "jenni", "Fetch. Your repeat tasks, handled. Try it live at the link below: no install, no key.", 4.2),
+                      "the AI writes says it's an AI.", 0.5),
+    ("tech", "pup", TECH, 1.3),                                     # a moment to read all the cards
+    ("results", "pup", "Zero tokens a repeat. One point three milliseconds to stop. Twenty out of twenty traps. And zero dollars to run.", 1.2),
+    ("peace", "pup", "Teach it once, then walk away. Ana gets her basket, the judge gets the checks, and I get my ball!", 0.7),
+    ("end", "jenni", "Fetch. Your repeat tasks, handled. Less repeating. More living. Try it live at the link below: no install, no key.", 2.2),
 ]
+assert PET["less"] == 93 and JUDGE["min"] == 60, "the lines say ninety-three percent and about an hour"
 
 
 async def speak(who: str, text: str, out: Path):
@@ -94,17 +115,21 @@ async def main():
         await speak(who, line, f)
         d = duration(f)
         length = d + extra
-        if sid == "run":                                  # the whole real shift is shown, start to finish
-            length = max(length, meta["run"]["dur"] + 0.8)
+        speed = None
+        if sid == "run":                                  # the whole real shift is shown, start to finish; a long one plays
+            fit = length + 1.2                            # a little faster, and the film says so on screen
+            speed = round(min(1.8, max(1.0, meta["run"]["dur"] / (fit - 0.8))), 3)
+            length = max(length, meta["run"]["dur"] / speed + 0.8)
         if sid == "stop":                                 # the STOP click in the recording lands on "One button"
             click_at = kw_at(line, d, "One button")
             meta_stop = meta["stop"]
             rec_from = click_at - meta_stop["click"]
             length = max(length, rec_from + meta_stop["dur"] + 0.4)
         out.append({"id": sid, "who": who, "line": line, "voice": f.name, "start": round(t, 2), "voice_dur": round(d, 2),
-                    "end": round(t + length, 2)})
+                    "end": round(t + length, 2), **({"speed": speed} if speed else {})})
         t += length
-    tl = {"scenes": out, "duration": round(t + 0.2, 2), "open_lead": OPEN_LEAD, "tests": TESTS, "tests_words": TESTS_WORDS}
+    tl = {"scenes": out, "duration": round(t + 0.2, 2), "open_lead": OPEN_LEAD, "tests": TESTS, "tests_words": TESTS_WORDS,
+          "app": list(APP), "pet": PET, "judge": JUDGE}
     (WORK / "timeline.json").write_text(json.dumps(tl, indent=2, ensure_ascii=False), encoding="utf-8")
     for s in out:
         print(f"{s['id']:8} {s['who']:5} {s['start']:7.2f} -> {s['end']:7.2f}  ({s['voice_dur']} s voice)")

@@ -17,7 +17,7 @@ import soundfile as sf
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from film import DUR, MUSIC_SWITCH, PARTNERS, S, WORK, kw, rec_meta, timeline  # noqa: E402
+from film import CALLOUTS, DUR, MUSIC_SWITCH, PARTNERS, S, WORK, app_meta, kw, rec_meta, timeline  # noqa: E402
 
 SR = 48000; N = int(SR * DUR)
 FUNK = HERE.parent / "music" / "Funkorama.mp3"
@@ -116,12 +116,17 @@ def main():
     add(sfx, kw("meet", "recipe", -0.8), swish()); add(sfx, kw("meet", "Plain code"), thud(), 0.8)
     add(sfx, S("zero")["start"] + 0.4, swish(), 0.7); add(sfx, kw("zero", "zero tokens", -0.2), thud()); add(sfx, kw("zero", "six"), chime(1568), 0.8)
     for i in range(3): add(sfx, kw("zero", "Same answer") + 0.3 + i * 0.25, pop(), 0.6)
-    add(sfx, S("ask")["start"] + 0.3, pop()); add(sfx, kw("ask", "asks you once"), pop(), 0.8)
-    t0 = kw("ask", "replays")
-    for i in range(30): add(sfx, t0 + 0.15 + i * 0.07, tick(2000 + 40 * (i % 6)), 0.35)
-    add(sfx, kw("ask", "Twenty five"), chime(1319), 0.9)
+    # the app scenes: the tape, each press of the app's button (a soft toc), and what appears beside the app
+    add(sfx, timeline()[1]["app"] and S(timeline()[1]["app"][0])["start"] - 0.5, swish(), 0.7)
+    for c in app_meta().get("clicks", []): add(sfx, c, toc(), 0.5)
+    for sc, word, kind, big, _ in CALLOUTS:
+        t0 = kw(sc, word, -0.15)
+        if kind == "stamp": add(sfx, t0, thud(), 0.75)
+        elif kind == "check": add(sfx, t0, pop(), 0.6)
+        else: add(sfx, t0, chime(1319), 0.8)
+    add(sfx, S("judge")["start"], swish(), 0.7)
     a = S("run")["start"]; add(sfx, a, swish(), 0.8); add(sfx, a + 1.0, thud(), 0.7)
-    end_rec = a + 0.5 + rec_meta().get("run", {}).get("dur", 18) - 0.6
+    end_rec = a + 0.5 + rec_meta().get("run", {}).get("dur", 18) / S("run").get("speed", 1.0) - 0.6
     add(sfx, end_rec, chime(1568), 0.8); add(sfx, end_rec + 0.12, chime(2093), 0.6)
     a = S("trap")["start"]
     for i in range(4): add(sfx, a + 0.3 + i * 0.8, pop(), 0.6); add(sfx, a + 0.8 + i * 0.8, thud(), 0.6)
@@ -139,6 +144,7 @@ def main():
     add(sfx, s["start"] + s["voice_dur"] - 0.4, thud(), 0.8)
     for i, key in enumerate(("Zero tokens", "One point three", "Twenty out", "zero dollars")):
         add(sfx, kw("results", key, -0.2), chime(1047 + 130 * i), 0.7)
+    for i in range(5): add(sfx, S("results")["start"] + 0.9 + i * 0.75, pop(), 0.5)          # the five judging criteria
     add(sfx, S("peace")["start"] + 0.2, chime(1568), 0.7)
     a = S("end")["start"]; add(sfx, a, chime(880), 1.0); add(sfx, a + 0.15, chime(1320), 1.0)
 
@@ -153,7 +159,7 @@ def main():
     x_op = np.clip((tsec - S("intro")["start"]) / 1.5, 0, 1)                 # opening -> light funk
     x_dr = np.clip((tsec - (S("daily")["start"] - 0.6)) / 1.2, 0, 1)          # light funk -> minor bed
     x_fk = np.clip((tsec - MUSIC_SWITCH) / 2.0, 0, 1)                         # minor bed -> Funkorama
-    music = op * (1 - x_op) * 0.55 + fk * x_op * (1 - x_dr) * 0.13 + dr * x_dr * (1 - x_fk) * 0.5 + fk * x_fk * 0.30
+    music = op * (1 - x_op) * 0.22 + fk * x_op * (1 - x_dr) * 0.13 + dr * x_dr * (1 - x_fk) * 0.5 + fk * x_fk * 0.30
     duck = lpf((np.abs(voice) > 0.02).astype(float), SR // 4); duck = 1 - 0.55 * np.clip(duck * 3, 0, 1)
     fade = np.ones(N); fade[T(DUR - 2.5):] = np.linspace(1, 0, N - T(DUR - 2.5))
     mix = voice + sfx * 0.7 + music * duck * fade

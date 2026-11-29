@@ -17,15 +17,17 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from film import DUR, FPS, H, W, WORK, S, render  # noqa: E402
+from film import DUR, FPS, H, W, WORK, S, app_meta, render  # noqa: E402
 
-MAX_S = 174.0           # the brief allows 3:00; the film stays under 2:55
+MAX_S = 177.0           # the brief allows 3:00; the film stays under 2:57 (a speed-up of a few percent at most)
 
 
 def job(i): return render(i / FPS).tobytes()
 
 
 def main():
+    assert app_meta().get("frames"), "no recording of the web app (record_app.py): the film never ships a stand-in"
+    assert DUR / MAX_S < 1.04, f"the film is {DUR} s: too long to fit 3:00 without hurrying the voices"
     n = int(DUR * FPS); t0 = time.time()
     raw = WORK / "_film_raw.mp4"
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
@@ -48,13 +50,16 @@ def main():
     ar = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", str(out)],
                         capture_output=True, text=True).stdout.strip()
     print("film", round(dur, 2), "s, speed", round(speed, 3), "audio", ar, "Hz, rendered in", round(time.time() - t0), "s")
-    assert dur <= 175.5, "the film is longer than 2:55"
+    assert dur <= 178.5, "the film is longer than 2:58"
 
-    # review frames: Fetchy in three of them (hello, narrating from the corner, the end card)
+    # review frames: the opening, the problem, every app scene, the real run, STOP, partners, criteria, the end
     rv = WORK / "review"; rv.mkdir(exist_ok=True)
-    picks = [("01-intro-fetchy", S("intro")["start"] + 2.0), ("02-problem", S("agent")["start"] + S("agent")["voice_dur"] * 0.55),
-             ("03-recipe", S("meet")["end"] - 0.6), ("04-real-run", S("run")["end"] - 0.6), ("05-stop", S("stop")["end"] - 1.0),
-             ("06-partners", S("tech")["end"] - 0.5), ("07-end-fetchy", S("end")["end"] - 1.2)]
+    picks = [("01-open", S("open")["end"] - 0.5), ("02-problem", S("agent")["start"] + S("agent")["voice_dur"] * 0.55),
+             ("03-recipe", S("meet")["end"] - 0.6), ("04-app-teach", S("owner")["end"] - 0.4), ("05-app-backtest", S("ask")["end"] - 0.4),
+             ("06-app-live", S("live")["end"] - 0.4), ("07-app-new", S("new")["end"] - 0.4), ("08-app-result", S("result")["end"] - 0.4),
+             ("09-app-judge", S("judge")["end"] - 0.4), ("10-app-judge-result", S("judge_res")["end"] - 0.4),
+             ("11-real-run", S("run")["end"] - 0.6), ("12-stop", S("stop")["end"] - 1.0), ("13-partners", S("tech")["end"] - 0.5),
+             ("14-criteria", S("results")["end"] - 0.3), ("15-end", S("end")["end"] - 1.2)]
     files = []
     for name, t in picks:
         f = rv / f"{name}.jpg"

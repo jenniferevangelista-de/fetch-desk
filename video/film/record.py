@@ -2,7 +2,7 @@
 
   python video/film/record.py <work-dir>   -> <work-dir>/rec/{run,stop}/*.jpg, rec/meta.json, rec/run.txt, rec/stop.txt
 
-1. run:  the full shift, both examples, one case every 1.25 s so the eye can follow it (--pace). Nobody touches anything:
+1. run:  the full shift, both examples, one case every 0.65 s so the eye can follow it (--pace). Nobody touches anything:
          recipes run live, the two new cases go to the agent (recorded real Claude runs, replayed through the same guards).
 2. stop: a shift whose sample tools answer slowly (--slow), and STOP pressed in the monitor 3 s in: the call in flight
          is cancelled. Afterwards a person clears the kill switch (node cli.mjs resume), as the README says.
@@ -70,7 +70,7 @@ def main():
         page = ctx.new_page()
 
         # 1. the full unattended shift
-        p = shift("run", 8765, ["--pace", "1.25", "--hold", "3"])
+        p = shift("run", 8765, ["--pace", "0.65", "--hold", "1.5"])
         wait_up(8765)
         page.goto("http://127.0.0.1:8765/")
         page.wait_for_selector("#tot")

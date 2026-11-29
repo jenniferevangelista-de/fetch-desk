@@ -1,5 +1,5 @@
 {
-  "_how": "One card per entry in the 'Under the hood' scene, in this order. 'say' is the short sentence the narrator speaks after 'N partner tools, each one really used'; the card pops when he says 'name'. Colours are RGB from the Night Guard film palette, one per card (orange, green, navy, blue, red, purple). Layout: one row up to 3 cards, 2x2 for 4, 3+2 or 3+3 for 5-6, 4+4 up to 8.",
+  "_how": "One card per entry in the 'Under the hood' scene, in this order. 'say' is the short sentence (empty when the line before already names it) the narrator speaks after 'N partner tools, each one really used'; the card pops when he says 'name'. Colours are RGB from the Night Guard film palette, one per card (orange, green, navy, blue, red, purple). Layout: one row up to 3 cards, 2x2 for 4, 3+2 or 3+3 for 5-6, 4+4 up to 8.",
   "partners": [
     {
       "name": "Claude Opus 5.5",
@@ -11,7 +11,7 @@
         120,
         30
       ],
-      "say": "Claude Opus 5.5, by Anthropic, for the new cases."
+      "say": "Claude Opus 5.5 for new cases,"
     },
     {
       "name": "Keenable",
@@ -23,7 +23,7 @@
         160,
         100
       ],
-      "say": "Keenable for guarded web search."
+      "say": "Keenable and Treg for the web,"
     },
     {
       "name": "Treg",
@@ -35,7 +35,7 @@
         50,
         108
       ],
-      "say": "Treg as the backup web, capped at a cent a call."
+      "say": ""
     },
     {
       "name": "Solari",
@@ -47,7 +47,7 @@
         110,
         160
       ],
-      "say": "Solari runs the shift in a cloud sandbox."
+      "say": "Solari's cloud sandbox,"
     },
     {
       "name": "Adaption",
@@ -59,7 +59,7 @@
         52,
         52
       ],
-      "say": "Adaption grows the Trap Pack with phrasings the guard never saw."
+      "say": "Adaption's new attacks,"
     },
     {
       "name": "Graphify",
@@ -71,7 +71,7 @@
         70,
         160
       ],
-      "say": "Graphify maps the code into a knowledge graph."
+      "say": "and Graphify's code map."
     }
   ]
 }
