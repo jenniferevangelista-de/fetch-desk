@@ -1,8 +1,8 @@
 // Fetch demo. Everything here runs the real engine in the browser on sample
 // data: recorder, code-only compiler, runtime, router, backtest, guarded agent
 // (replaying a recorded real model run), kill switch and hash-chained audit.
-// The page is a five-step flow with one action bar: Back, what is happening,
-// and the next action, always in the same place.
+// The page is an app window (five steps, buttons and results only, one action
+// bar) with Fetchy beside it, who tells the story in text and voice.
 import { Recorder } from '../src/core/recorder.js';
 import { compile, resolve } from '../src/core/compiler.js';
 import { run, describeCond } from '../src/core/runtime.js';
@@ -19,6 +19,8 @@ import { executeOption } from '../src/scenarios/petshop/decide.js';
 import * as jud from '../src/scenarios/judge/index.js';
 import { teach as judgeTeach } from '../src/scenarios/judge/script.js';
 import { t, tr, setLang, LANG, fmtMs, usd, num, condText, condParts, prodName, monthName } from './i18n.js';
+import { GUIDE } from './guide.js';
+import { voice } from './voice.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -48,9 +50,10 @@ const STAGES = ['teach', 'recipe', 'backtest', 'live', 'safety'];
 const audit = new AuditLog();
 const kill = new KillSwitch();
 const params = new URLSearchParams(location.search);
-const state = { scen: params.get('s') === 'judge' ? 'judge' : 'petshop', stage: 'teach', results: null, agentRuns: null, inflight: 0, browser: null, lastHalt: null, hero: null, recording: null, running: null, bar: null };
+const state = { scen: params.get('s') === 'judge' ? 'judge' : 'petshop', stage: 'teach', results: null, agentRuns: null, inflight: 0, browser: null, lastHalt: null, recording: null, running: null, bar: null };
 const per = {};
-for (const k of Object.keys(SC)) per[k] = { lesson: 0, L: {}, feed: [], toolbox: null, counters: null, ready: false, ran: false, safety: {} };
+const fresh = () => ({ lesson: 0, L: {}, feed: [], toolbox: null, counters: null, ready: false, ran: false, safety: {} });
+for (const k of Object.keys(SC)) per[k] = fresh();
 const S = () => per[state.scen];
 const C = () => SC[state.scen];
 const lesson = () => C().lessons[S().lesson];
@@ -82,16 +85,31 @@ async function prepare(scen) {
 }
 
 // ------------------------------------------------------------- language ----
+const g = (k) => GUIDE[LANG][k] ?? GUIDE.en[k] ?? k;
 function applyStatic() {
   document.title = t('doc.title');
   $$('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  $$('[data-i18n-html]').forEach((el) => (el.innerHTML = t(el.dataset.i18nHtml)));
   $$('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
   $$('[data-i18n-title]').forEach((el) => (el.title = t(el.dataset.i18nTitle)));
   $$('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
   const other = $('#other-lang');
   other.href = '?lang=' + (LANG === 'pt' ? 'en' : 'pt') + (state.scen === 'judge' ? '&s=judge' : '');
   other.lang = LANG === 'pt' ? 'en' : 'pt-BR';
-  $('#tour-pause').textContent = t(tour.paused ? 'tour.resume' : 'tour.pause');
+  $('#guide-name').textContent = g('name');
+  $('#guide-role').textContent = g('role');
+  $('#again').textContent = g('ui.again');
+  $('#play').textContent = g('ui.play');
+  $('#tour-pause').textContent = g(tour.paused ? 'ui.resume' : 'ui.pause');
+  $('#tour-next').textContent = g('ui.next');
+  $('#tour-exit').textContent = g('ui.exit');
+  $('#guide-tap').textContent = g('ui.tap');
+  paintSound();
+}
+function paintSound() {
+  $('#sound').setAttribute('aria-pressed', String(voice.on));
+  $('#sound-ico').textContent = voice.on ? '🔊' : '🔇';
+  $('#sound-text').textContent = g(voice.on ? 'ui.sound.on' : 'ui.sound.off');
 }
 function switchLang(l) {
   if (l === LANG) return;
@@ -102,25 +120,27 @@ function switchLang(l) {
   applyStatic();
   renderShell();
   renderNumbers();
-  renderHero();
   go(state.stage);
-  if (tour.on) $('#tour-text').textContent = t(TOUR[tour.i].k);
   if (!$('#halted').hidden) showHalted();
 }
 
 // ---------------------------------------------------------------- shell ----
 function renderShell() {
   $$('[data-scen]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.scen === state.scen)));
-  $('#strip-text').textContent = t('strip.' + state.scen);
+  $('#win-title').textContent = t('win.' + state.scen);
   document.body.dataset.scen = state.scen;
 }
 function done(stage) {
   const st = LS();
   return { teach: st?.flow.teach, recipe: st?.flow.recipe, backtest: st?.flow.backtest, live: S().ran, safety: S().safety.verified }[stage];
 }
+// A step shows as done only when every step before it is done too, so the
+// rail never shows a later step checked while an earlier one is open.
 function renderRail() {
+  let prefix = true;
   $('#rail').innerHTML = STAGES.map((k, i) => {
-    const d = done(k) && state.stage !== k;
+    prefix = prefix && !!done(k);
+    const d = prefix && state.stage !== k;
     return `<li><button type="button" data-stage="${k}" class="${d ? 'done' : ''}" ${state.stage === k ? 'aria-current="step"' : ''}><span class="n" aria-hidden="true">${d ? '✓' : i + 1}</span>${t('stage.' + k)}</button></li>`;
   }).join('');
 }
@@ -135,12 +155,11 @@ function scrollToFlow() {
   const y = $('#flow').getBoundingClientRect().top + scrollY - headerH() - 4;
   scrollTo({ top: Math.max(0, y), behavior: reduced() ? 'auto' : 'smooth' });
 }
-/** Brings an element into view below the sticky header and rail, above the action bar. */
+/** Brings an element into view below the sticky header, above the action bar. */
 function focusEl(sel) {
   const el = typeof sel === 'string' ? $(sel) : sel;
   if (!el) return false;
-  const rail = innerWidth > 640 ? $('.rail').offsetHeight : 0;
-  const y = el.getBoundingClientRect().top + scrollY - headerH() - rail - 14;
+  const y = el.getBoundingClientRect().top + scrollY - headerH() - 24;
   scrollTo({ top: Math.max(0, y), behavior: reduced() ? 'auto' : 'smooth' });
   $$('.spot').forEach((x) => x.classList.remove('spot'));
   el.classList.add('spot');
@@ -156,7 +175,6 @@ async function setScen(s) {
   renderShell();
   applyStatic();
   await prepare(s);
-  heroRun();
   go('teach');
 }
 
@@ -173,13 +191,15 @@ function setBar({ status = '', label, on = null, disabled = false, busy = false 
   $('#ab-status').innerHTML = status;
   const p = $('#primary');
   p.innerHTML = label;
-  p.disabled = disabled || !on;
+  p.disabled = disabled || !on || kill.engaged;
   p.setAttribute('aria-busy', String(busy));
   const jump = $('#jump-pending');
   if (jump) jump.onclick = () => focusEl($('[data-card], .options')?.closest('.item'));
+  narrate();
 }
 let primaryBusy = false;
 async function runPrimary() {
+  if (kill.engaged) return nudgeHalted();
   if (primaryBusy || $('#primary').disabled) return;
   const fn = state.bar?.on;
   if (!fn) return;
@@ -195,7 +215,59 @@ async function press() {
   await runPrimary();
 }
 
-// --------------------------------------------------------------- hero ----
+// ------------------------------------------------------------- Fetchy ----
+// What Fetchy says depends only on where you are: the step, the task, and
+// whether it is done. The same state never repeats a line on a re-render.
+const introSeen = {};
+let said = '';
+let lastKeys = [];
+function guideKeys() {
+  if (kill.engaged) return ['g.halted'];
+  const s = state.scen;
+  const st = LS();
+  const key = lesson().key;
+  switch (state.stage) {
+    case 'teach':
+      if (state.recording != null) return ['g.teach.rec'];
+      if (st?.shown) return ['g.teach.done'];
+      return introSeen[s] ? ['g.teach.' + key] : ['g.intro.' + s, 'g.teach.' + key];
+    case 'recipe':
+      if (!st?.draft) return ['g.need.recipe'];
+      return [st.recipe ? 'g.recipe.done' : 'g.recipe.ask'];
+    case 'backtest':
+      if (!st?.recipe) return ['g.need.answers'];
+      if (!st.flow.btRun) return [key === 'usual' ? 'g.bt.usual' : 'g.bt.wait'];
+      if (!st.enabled) return [key === 'usual' && st.bt.same === 5 && st.bt.compared === 6 ? 'g.bt.ran.usual' : 'g.bt.ran'];
+      return ['g.bt.on'];
+    case 'live':
+      if (state.running) return ['g.live.running'];
+      if (!S().ran) return ['g.live.wait.' + s];
+      return [s === 'judge' ? 'g.live.done.judge' : S().counters.agent === 1 ? 'g.live.done.petshop' : 'g.live.done'];
+    default:
+      return ['g.sf'];
+  }
+}
+function narrate({ force = false, pre = [] } = {}) {
+  const keys = guideKeys();
+  const sig = [LANG, state.scen, state.stage, keys.at(-1)].join('|');
+  if (!force && sig === said) return;
+  said = sig;
+  if (keys[0] === 'g.intro.' + state.scen) introSeen[state.scen] = true;
+  speak([...pre, ...keys]);
+}
+/** Writes the lines in Fetchy's bubble and says them, one after the other. */
+function speak(keys) {
+  lastKeys = keys;
+  const lines = keys.map(g);
+  const box = $('#guide-text');
+  box.innerHTML = lines.map((l, i) => `<p data-l="${i}">${esc(l)}</p>`).join('');
+  box.classList.remove('pop');
+  void box.offsetWidth;
+  box.classList.add('pop');
+  voice.say(lines, { onLine: (i) => $$('#guide-text p').forEach((p) => p.classList.toggle('now', Number(p.dataset.l) === i)) });
+}
+
+// --------------------------------------------------------- case views ----
 function triggerView(tg, { compact = false } = {}) {
   if (tg.kind === 'message') {
     const c = CUSTOMERS[tg.customer_id];
@@ -220,35 +292,6 @@ function judgeCard(c, { compact = false } = {}) {
   return `<div class="jcard"><p class="jhead">${t('card.title')}: <code>${esc(c.repo)}</code></p><p class="jsum">${esc(tr(c.headline))}</p>
     ${block('risk', t('card.risks'), risks, '⚠')}${block('warn', t('card.warns'), warns, '?')}${compact ? '' : block('ok', t('card.ok'), oks, '✓')}
     <p class="jscore">${t('card.score')}</p></div>`;
-}
-
-async function heroRun() {
-  const scen = state.scen;
-  const m = C().inbox.find((x) => x.id === C().hero);
-  state.hero = { scen, m, phase: 'new' };
-  renderHero();
-  await sleep(reduced() ? 0 : 900);
-  if (state.hero?.m !== m || kill.engaged) return;
-  const r = route(m.trigger, recipes(), { escalate: C().escalate });
-  if (!r.recipe) { state.hero.phase = 'off'; return renderHero(); }
-  const tb = C().make();
-  const res = await run(r.recipe, m.trigger, tb, { audit, kill });
-  Object.assign(state.hero, { phase: 'done', status: res.status, ms: res.ms, reply: scen === 'petshop' ? tb.ctx.db.outbox.at(-1)?.text : null, card: scen === 'judge' ? tb.ctx.db.cards.at(-1) : null });
-  renderHero();
-}
-function renderHero() {
-  const h = state.hero;
-  if (!h || h.scen !== state.scen) return;
-  let s = `<p class="story">${esc(t('live.story.' + h.scen))}</p>${triggerView(h.m.trigger, { compact: true })}`;
-  if (h.phase === 'new') s += `<p class="status"><span class="pill new">${t(h.scen === 'judge' ? 'live.new.judge' : 'live.new')}</span></p>`;
-  else if (h.phase === 'off') s += `<p class="meta">${t('hero.off')}</p>`;
-  else {
-    const ok = h.status === 'done';
-    s += `<p class="status"><span class="pill ${ok ? 'done' : 'wait'}">${t(ok ? 'live.done' : 'live.waitjudge')}</span> <span class="timing"><strong>${fmtMs(h.ms)}</strong> · <strong>0 tokens</strong></span></p>`;
-    if (h.reply) s += `<div class="bubble out">${esc(tr(h.reply))}</div>`;
-    if (h.card) s += judgeCard(h.card, { compact: true }) + `<p class="judgefoot">${t('judgefoot')}</p>`;
-  }
-  $('#livecase').innerHTML = s;
 }
 
 // ------------------------------------------------------------- numbers ----
@@ -308,17 +351,18 @@ async function measureHere() {
 }
 
 // ---------------------------------------------------------------- views ----
-const stageHead = (h2, lede) => `<p class="stepof">${t('stepof', { i: STAGES.indexOf(state.stage) + 1, n: STAGES.length })}</p><h2>${h2}</h2><p class="lede">${lede}</p>`;
+// Inside the app: a short title, then buttons and results. Fetchy explains.
+const stageHead = (h2) => `<h2 class="sth">${h2}</h2>`;
 
 const VIEWS = {
   teach() {
     const L = lesson();
     const st = LS();
     const shown = st?.shown;
-    $('#stage').innerHTML = `${stageHead(t('teach.h2'), t('teach.lede'))}
+    $('#stage').innerHTML = `${stageHead(t('teach.h2'))}
       ${lessonTabs()}
       <div class="grid2">
-        <div><p class="story">${esc(t('teach.story.' + L.key))}</p>${triggerView(L.trigger)}
+        <div>${triggerView(L.trigger)}
           <div id="recbar" class="recbar" ${state.recording != null || shown ? '' : 'hidden'}><span class="dot ${shown ? 'done' : ''}" aria-hidden="true"></span> <span id="rectext">${shown ? t('teach.recorded', { n: st.recording.steps.length }) : ''}</span></div></div>
         <div><h3 class="h3">${t('teach.actions')}</h3>
           <ol class="steps" id="teach-steps">${shown ? st.recording.steps.map(stepTaught).join('') : ''}</ol>
@@ -332,8 +376,9 @@ const VIEWS = {
     if (!st?.draft) return needFirst('teach', t('need.recipe'));
     const open = st.draft.ambiguities.filter((a) => !st.answered.has(a.id));
     const shown = st.recipe || st.draft;
-    $('#stage').innerHTML = `${stageHead(t('recipe.h2'), t('recipe.lede', { who: W().whoTo, ms: fmtMs(st.compileMs) }))}
+    $('#stage').innerHTML = `${stageHead(t('recipe.h2'))}
       ${lessonTabs()}
+      <p class="proof"><span class="meta">${t('recipe.proof')}</span> <span class="chip c-step">0 tokens</span> <span class="chip c-const">${fmtMs(st.compileMs)}</span></p>
       <div class="review ${open.length ? 'open' : 'done'}">
         <h3 class="h3">${open.length ? t('recipe.toask', { n: open.length }) : t('recipe.allset')}</h3>
         <ul class="qs">${st.draft.ambiguities.map((a) => `<li class="${st.answered.has(a.id) ? 'answered' : ''}"><span class="q">${esc(tr(a.question))}</span>
@@ -353,9 +398,8 @@ const VIEWS = {
     if (!st?.recipe) return needFirst('recipe', t('need.answers'));
     const cases = C().history(st.recipe.id);
     const fresh = st.flow.btRun;
-    $('#stage').innerHTML = `${stageHead(t('bt.h2'), t('bt.lede', { n: cases.length, unit: W().unit, owner: W().who }))}
+    $('#stage').innerHTML = `${stageHead(t('bt.h2'))}
       ${lessonTabs()}
-      ${lesson().key === 'usual' ? `<p class="story">${t('bt.story.usual')}</p>` : ''}
       ${fresh ? btView(st.bt, cases) : `<p class="empty">${t('bt.wait')}</p>`}`;
     const score = fresh ? t('bt.scoreShort', { same: st.bt.same, n: st.bt.compared }) + '. ' : '';
     if (!fresh) setBar({ status: t('bt.offwhy'), label: t('bt.do'), on: runBacktest });
@@ -366,7 +410,7 @@ const VIEWS = {
   live() {
     const P = S();
     const off = C().lessons.filter((l) => !P.L[l.key]?.enabled);
-    $('#stage').innerHTML = `${stageHead(t('live.h2.' + state.scen), t('live.lede.' + state.scen, { n: C().inbox.length }))}
+    $('#stage').innerHTML = `${stageHead(t('live.h2.' + state.scen))}
       ${countersHtml(P.counters)}
       ${off.length ? `<p class="meta">${t('live.off', { list: off.map((l) => esc(tr(l.title))).join(', ') })}</p>` : ''}
       ${P.ran && !state.running ? `<p class="rerun"><button class="link" id="rerun" type="button">${t('live.rerun')}</button></p>` : ''}
@@ -381,8 +425,7 @@ const VIEWS = {
   safety() {
     const runs = S().feed.filter((f) => f.to === 'recipe' && f.status === 'done');
     const sf = S().safety;
-    $('#stage').innerHTML = `${stageHead(t('sf.h2'), t('sf.lede'))}
-      <ul class="guards"><li>${t('sf.g1')}</li><li>${t('sf.g2')}</li><li>${t('sf.g3')}</li></ul>
+    $('#stage').innerHTML = `${stageHead(t('sf.h2'))}
       <div class="demos">
         <section class="demo" aria-labelledby="d1"><h3 class="h3" id="d1">${t('sf.stop.h')}</h3><p>${t('sf.stop.p')}</p>
           <p class="out ${sf.stop ? 'ok' : ''}" id="stop-out" role="status">${esc(msg(sf.stop))}</p>
@@ -426,10 +469,10 @@ function paintOut(sel, text, ok) {
 }
 function lessonTabs() {
   if (C().lessons.length < 2) return '';
-  return `<div class="tabs" role="group" aria-label="${t('tabs.label')}">${C().lessons.map((l, i) => `<button type="button" data-lesson="${i}" aria-pressed="${i === S().lesson}">${esc(tr(l.title))}${S().L[l.key]?.enabled ? ` <span class="on">✓ ${t('tabs.on')}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="tabs" role="group" aria-label="${t('tabs.label')}"><span class="tabs-k">${t('tabs.known')}</span>${C().lessons.map((l, i) => `<button type="button" data-lesson="${i}" aria-pressed="${i === S().lesson}">${esc(tr(l.title))}${S().L[l.key]?.enabled ? ` <span class="on">✓ ${t('tabs.on')}</span>` : ''}</button>`).join('')}</div>`;
 }
 function needFirst(stage, text) {
-  $('#stage').innerHTML = `${stageHead(t('stage.' + state.stage), esc(text))}`;
+  $('#stage').innerHTML = `${stageHead(t('stage.' + state.stage))}<p class="empty">${esc(text)}</p>`;
   setBar({ status: '', label: t('need.go', { s: t('stage.' + stage) }), on: () => go(stage, { scroll: true }) });
 }
 
@@ -446,10 +489,12 @@ function barTeach() {
 }
 async function doTeach() {
   const L = lesson();
+  const P = S();
   const prev = LS();
+  const prevOn = prev?.recipe?.enabled;
   if (prev?.recipe) prev.recipe.enabled = false;
-  S().L[L.key] = { recording: null, draft: null, answered: new Set(), recipe: null, bt: null, enabled: false, compileMs: 0, shown: false, flow: {} };
-  const st = LS();
+  P.L[L.key] = { recording: null, draft: null, answered: new Set(), recipe: null, bt: null, enabled: false, compileMs: 0, shown: false, flow: {} };
+  const st = P.L[L.key];
   const rec = new Recorder(C().make(), L.trigger, { taughtBy: C().taughtBy });
   state.recording = 0;
   VIEWS.teach();
@@ -458,6 +503,8 @@ async function doTeach() {
   $('#rectext').textContent = t('teach.recording', { n: 0 });
   const act0 = rec.act.bind(rec);
   rec.act = async (tool, args) => {
+    // Stop all ends the lesson before the next click: nothing half-taught is kept.
+    if (kill.engaged) throw Object.assign(new Error('Stopped by Stop all'), { name: 'Halted' });
     const out = await act0(tool, args);
     state.recording += 1;
     const ol = $('#teach-steps');
@@ -468,7 +515,17 @@ async function doTeach() {
     await sleep(reduced() ? 0 : 700);
     return out;
   };
-  st.recording = await L.teach(rec);
+  try {
+    st.recording = await L.teach(rec);
+  } catch (e) {
+    state.recording = null;
+    if (e.name !== 'Halted') throw e;
+    P.L[L.key] = prev;
+    if (prev?.recipe) prev.recipe.enabled = prevOn;
+    audit.write('taught', { lesson: L.key, stopped: true, steps: rec.steps.length, by: C().taughtBy });
+    if (state.stage === 'teach' && S() === P) VIEWS.teach();
+    return;
+  }
   state.recording = null;
   st.shown = true;
   st.flow.teach = true;
@@ -518,6 +575,7 @@ function bindPolicy(st) {
   if (!st.recipe) return;
   const reset = () => { st.bt = null; st.flow.btRun = false; st.flow.backtest = false; st.enabled = false; st.recipe.enabled = false; };
   $$('[data-policy]').forEach((sel) => (sel.onchange = () => {
+    if (kill.engaged) { VIEWS.recipe(); return nudgeHalted(); }
     const s = st.recipe.steps[Number(sel.dataset.policy)];
     s.policy = sel.value === 'when' ? { mode: 'when', when: s.policy.when || { left: 'args.' + Object.keys(s.args)[0], op: '>', right: 0 } } : { mode: sel.value };
     audit.write('rule_changed', { recipe: st.recipe.id, step: Number(sel.dataset.policy), policy: s.policy, by: C().taughtBy });
@@ -525,6 +583,7 @@ function bindPolicy(st) {
     VIEWS.recipe();
   }));
   $$('[data-num]').forEach((inp) => (inp.onchange = () => {
+    if (kill.engaged) { VIEWS.recipe(); return nudgeHalted(); }
     const [i, where] = inp.dataset.num.split(':');
     const s = st.recipe.steps[Number(i)];
     const c = where === 'onlyIf' ? s.onlyIf : s.policy.when;
@@ -675,6 +734,7 @@ function bindFeed() {
   $$('[data-choose]').forEach((b) => (b.onclick = () => { const [id, opt] = b.dataset.choose.split(':'); choose(id, opt); }));
 }
 async function choose(id, opt) {
+  if (kill.engaged) return nudgeHalted();
   const f = S().feed.find((x) => x.id === id);
   if (!f?.agent?.pending || f.decided) return;
   f.decided = await executeOption(S().toolbox, f.agent.pending, opt, { audit, by: C().taughtBy });
@@ -690,6 +750,7 @@ function refresh(id) {
   barLive();
 }
 async function act(id, what) {
+  if (kill.engaged) return nudgeHalted();
   const f = S().feed.find((x) => x.id === id);
   if (!f || f.status !== 'awaiting_approval') return;
   if (what === 'edit') { const e = $('#edit-' + id); e.hidden = !e.hidden; e.querySelector('input')?.focus(); return; }
@@ -820,7 +881,7 @@ function tamperNow() {
 /** Runs one case in slow motion and presses Stop all in the middle of a call. */
 async function stopDemo() {
   if (state.running) return;
-  if (kill.engaged) resume();
+  if (kill.engaged) resume({ quiet: true });
   paintOut('#stop-out', t('sf.stop.running'), true);
   $('#stop-out').className = 'out';
   const m = C().inbox.find((x) => x.id === C().stopCase);
@@ -829,7 +890,7 @@ async function stopDemo() {
   state.inflight += 1;
   const p = run(r.recipe, m.trigger, C().make({ latencyMs: 300 }), { audit, kill });
   await sleep(800);
-  stopAll();
+  stopAll({ demo: true });
   const res = await p;
   state.inflight -= 1;
   state.lastHalt = res.haltLatencyMs;
@@ -843,17 +904,42 @@ function showHalted() {
   $('#halted-text').textContent = ms != null ? t('halted.ms', { ms: fmtMs(ms) }) : t('halted.plain');
   $('#halted').hidden = false;
 }
-function stopAll() {
-  if (kill.engaged) return;
+/** A click on the frozen app: point at Resume instead of doing anything. */
+function nudgeHalted() {
+  const h = $('#halted');
+  h.classList.remove('nudge');
+  void h.offsetWidth;
+  h.classList.add('nudge');
+  $('#resume').focus({ preventScroll: true });
+}
+// Stop all freezes the whole app: runs in flight halt at the next call, a
+// lesson being taught is dropped, the guided demo ends, and every button in
+// the app does nothing until Resume.
+function stopAll({ demo = false } = {}) {
+  if (kill.engaged) return nudgeHalted();
   state.lastHalt = null;
   kill.engage('Stop all pressed');
   audit.write('kill_switch', { engaged: true, by: 'person', runs_in_flight: state.inflight });
+  if (tour.on && !demo) endTour();
+  document.body.classList.add('is-halted');
+  $('#stop').setAttribute('aria-pressed', 'true');
+  $('#primary').disabled = true;
   showHalted();
+  if (!demo) narrate();
 }
-function resume() {
+function resume({ quiet = false } = {}) {
+  if (!kill.engaged) return;
   kill.resume();
   audit.write('kill_switch', { engaged: false, by: 'person' });
   $('#halted').hidden = true;
+  document.body.classList.remove('is-halted');
+  $('#stop').setAttribute('aria-pressed', 'false');
+  if (quiet) said = [LANG, state.scen, state.stage, guideKeys().at(-1)].join('|');
+  else narrate({ force: true, pre: ['g.resumed'] });
+  if (state.stage === 'safety') {
+    renderRail();
+    setBar({ status: t('sf.status'), label: t('sf.next.' + state.scen), on: nextScenario });
+  } else go(state.stage);
 }
 async function nextScenario() {
   await setScen(state.scen === 'petshop' ? 'judge' : 'petshop');
@@ -861,94 +947,115 @@ async function nextScenario() {
 }
 
 // ----------------------------------------------------------------- tour ----
-// A slow guided demo: each step explains what you are seeing, highlights the
-// button at the bottom, and presses it. Pause, Next or Esc at any time.
-const TOUR = [
-  { k: 'tour.p1', act: async () => { if (state.scen !== 'petshop') await setScen('petshop'); S().lesson = 0; go('teach'); scrollToFlow(); } },
-  { k: 'tour.p2', act: async () => { await press(); } },
-  { k: 'tour.p3', act: async () => { await press(); await sleep(2200); await press(); } },
-  { k: 'tour.p4', act: async () => { await press(); await sleep(1200); await press(); await sleep(400); focusEl('.bt-table tr.different') || focusEl('.bt-table'); } },
-  { k: 'tour.p5', act: async () => { await press(); await sleep(1400); await press(); await sleep(900); await press(); } },
-  { k: 'tour.p6', act: async () => { focusEl('#f-M5'); } },
-  { k: 'tour.p7', act: async () => { focusEl('#f-M4'); await sleep(4500); await act('M4', 'approve'); } },
-  { k: 'tour.p8', act: async () => { focusEl('#f-M8'); await sleep(4000); focusEl('#f-M7 .agentbox'); await sleep(5000); await choose('M7', 'A'); } },
-  { k: 'tour.p9', act: async () => { await press(); await sleep(1500); focusEl('.demos'); await stopDemo(); await sleep(3000); resume(); verifyNow(); await sleep(2500); tamperNow(); } },
-  { k: 'tour.p10', act: async () => { await press(); } },
-  { k: 'tour.p11', act: async () => { await press(); await sleep(600); await press(); await sleep(1500); await press(); } },
-  { k: 'tour.p12', act: async () => { await press(); await sleep(900); await press(); await sleep(1200); await press(); await sleep(900); await press(); await sleep(900); await press(); await sleep(300); focusEl('#f-S2'); } },
-  { k: 'tour.p13', act: async () => { await sleep(500); } },
-];
+// The guided demo: Fetchy says each line, then the highlighted button at the
+// bottom of the app is pressed for you. Pause, Next or Exit at any time.
 const tour = { on: false, paused: false, skip: false, i: 0 };
+async function hold(ms) {
+  const t0 = Date.now();
+  while (tour.on && !tour.skip && (tour.paused || Date.now() - t0 < ms)) await sleep(100);
+}
+/** Waits until Fetchy has finished the current lines (or time to read them). */
+async function talk(after = 500) {
+  if (!tour.on) return;
+  const words = lastKeys.map(g).join(' ').split(/\s+/).length;
+  if (voice.on) { await voice.idle(45000); while (tour.on && tour.paused) await sleep(100); }
+  else await hold(Math.max(2500, words * 330));
+  await hold(after);
+  tour.skip = false;
+}
+const until = async (fn, max = 20000) => { const t0 = Date.now(); while (tour.on && !fn() && Date.now() - t0 < max) await sleep(100); };
+const say = async (k, sel) => { if (sel) focusEl(sel); speak([k]); await talk(); };
+const TOUR = [
+  async () => {
+    for (const k of Object.keys(per)) { per[k] = fresh(); introSeen[k] = false; }
+    if (state.scen !== 'petshop') await setScen('petshop'); else { await prepare('petshop'); go('teach'); }
+    scrollToFlow();
+    narrate({ force: true });
+    await talk();
+  },
+  async () => { await press(); await until(() => LS()?.shown); await talk(); },
+  async () => { await press(); await talk(); await press(); await talk(); },
+  async () => { await press(); await talk(); await press(); focusEl('.bt-table tr.different') || focusEl('.bt-table'); await talk(); await press(); await talk(300); },
+  async () => { await press(); await talk(); await press(); await until(() => !state.running && S().ran); await talk(); },
+  async () => { await say('g.tour.duck', '#f-M5'); },
+  async () => { await say('g.tour.wait', '#f-M4'); await act('M4', 'approve'); await hold(900); },
+  async () => { focusEl('#f-M8'); speak(['g.tour.agent']); await hold(5000); focusEl('#f-M7 .agentbox'); await talk(); await choose('M7', 'A'); await hold(1200); },
+  async () => { await press(); await talk(300); focusEl('.demos'); await stopDemo(); await hold(2500); resume({ quiet: true }); verifyNow(); await hold(1800); tamperNow(); await hold(1800); },
+  async () => { await press(); await talk(); },
+  async () => { await press(); await until(() => LS()?.shown); await hold(600); await press(); await hold(900); await press(); await hold(900); await press(); await hold(900); await press(); await hold(1200); await press(); await hold(900); await press(); await talk(); },
+  async () => { await press(); await until(() => !state.running && S().ran); focusEl('#f-S2'); await talk(); },
+  async () => { await say('g.end'); },
+];
 async function playTour() {
   if (tour.on) return;
-  if (kill.engaged) resume();
-  Object.assign(tour, { on: true, paused: false, i: 0 });
+  if (kill.engaged) resume({ quiet: true });
+  Object.assign(tour, { on: true, paused: false, skip: false, i: 0 });
   document.body.classList.add('touring');
   $('#tour').hidden = false;
-  $('#tour-pause').textContent = t('tour.pause');
-  dock(true);
+  $('#tour-pause').textContent = g('ui.pause');
   for (let i = 0; i < TOUR.length && tour.on; i++) {
     tour.i = i;
-    const step = TOUR[i];
-    $('#tour-text').textContent = t(step.k);
     $('#tour-count').textContent = t('tour.count', { i: i + 1, n: TOUR.length });
     $('#tour-progress').style.width = `${((i + 1) / TOUR.length) * 100}%`;
     tour.skip = false;
-    const t0 = Date.now();
-    const readMs = Math.max(7000, t(step.k).length * 62);
-    await step.act().catch((e) => console.warn('tour step', i + 1, e));
-    while (tour.on && !tour.skip && (tour.paused || Date.now() - t0 < readMs)) await sleep(100);
+    await TOUR[i]().catch((e) => console.warn('tour step', i + 1, e));
   }
   endTour();
 }
 function endTour() {
+  if (!tour.on) return;
   tour.on = false;
   $('#tour').hidden = true;
   document.body.classList.remove('touring');
   $$('.spot').forEach((x) => x.classList.remove('spot'));
-  dockAuto();
 }
 
-// The action bar shows while the flow is on screen (always during the tour).
-let flowVisible = false;
-function dock(show) { $('#dock').classList.toggle('show', show); document.body.classList.toggle('docked', show); }
-function dockAuto() { dock(tour.on || flowVisible); }
-new IntersectionObserver((es) => { flowVisible = es[0].isIntersecting; dockAuto(); }, { rootMargin: '0px 0px -25% 0px' }).observe($('#flow'));
-
 // --------------------------------------------------------------- events ----
+// While stopped, nothing inside the app window can be pressed.
+document.addEventListener('click', (e) => {
+  if (!kill.engaged || !e.target.closest('#flow')) return;
+  if (!e.target.closest('button, select, input, a, summary')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  nudgeHalted();
+}, true);
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.stage) go(b.dataset.stage);
-  else if (b.dataset.lesson) { if (!state.recording) { S().lesson = Number(b.dataset.lesson); go(state.stage); } }
+  else if (b.dataset.lesson) { if (state.recording == null) { S().lesson = Number(b.dataset.lesson); go(state.stage); } }
   else if (b.dataset.scen && b.dataset.scen !== state.scen) setScen(b.dataset.scen);
   else if (b.dataset.lang) switchLang(b.dataset.lang);
 });
 document.addEventListener('keydown', (e) => {
   if (e.shiftKey && e.key.toLowerCase() === 's' && !e.target.matches('input, select, textarea')) { e.preventDefault(); stopAll(); }
-  if (tour.on && e.key === 'Escape') endTour();
-  if (tour.on && e.key === 'ArrowRight' && !e.target.matches('input, select, textarea')) tour.skip = true;
+  if (tour.on && e.key === 'Escape') { endTour(); voice.stop(); }
+  if (tour.on && e.key === 'ArrowRight' && !e.target.matches('input, select, textarea')) { tour.skip = true; voice.stop(); }
 });
-$('#stop').onclick = stopAll;
-$('#resume').onclick = resume;
-$('#again').onclick = heroRun;
+$('#stop').onclick = () => stopAll();
+$('#resume').onclick = () => resume();
+$('#again').onclick = () => speak(lastKeys);
 $('#play').onclick = playTour;
-$('#explore').onclick = () => scrollToFlow();
 $('#primary').onclick = runPrimary;
-$('#tour-exit').onclick = endTour;
-$('#tour-next').onclick = () => (tour.skip = true);
-$('#tour-pause').onclick = (e) => { tour.paused = !tour.paused; e.target.textContent = t(tour.paused ? 'tour.resume' : 'tour.pause'); };
+$('#tour-exit').onclick = () => { endTour(); voice.stop(); };
+$('#tour-next').onclick = () => { tour.skip = true; voice.stop(); };
+$('#tour-pause').onclick = (e) => {
+  tour.paused = !tour.paused;
+  e.target.textContent = g(tour.paused ? 'ui.resume' : 'ui.pause');
+  if (tour.paused) voice.stop(); else speak(lastKeys);
+};
+$('#sound').onclick = () => { voice.setOn(!voice.on); paintSound(); if (voice.on) speak(lastKeys); };
+voice.onNeedTap((show) => { $('#guide-tap').hidden = !show; });
 
-window.fetchDemo = { press, go, setScen, switchLang, runQueue, act, choose, stopDemo, verifyNow, tamperNow, resume, stopAll, focusEl, scrollToFlow, playTour, endTour, state, per, tour };
+window.fetchDemo = { press, go, setScen, switchLang, runQueue, act, choose, stopDemo, verifyNow, tamperNow, resume, stopAll, focusEl, scrollToFlow, playTour, endTour, speak, narrate, voice, state, per, tour };
 
 (async () => {
   setLang(LANG);
   applyStatic();
   renderShell();
   renderRail();
-  await prepare(state.scen);
+  await Promise.all([prepare(state.scen), voice.load()]);
   renderNumbers();
-  heroRun();
   go('teach');
   if (params.get('autoplay') === '1') playTour();
 })();

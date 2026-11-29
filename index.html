@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="web/style.css">
+<link rel="stylesheet" href="web/style.css?v=8">
 </head>
 <body>
 <a class="skip" href="#stage" data-i18n="skip">Skip to the demo</a>
@@ -22,11 +22,12 @@
     <div class="lang" role="group" data-i18n-aria="lang.label" aria-label="Language">
       <button type="button" data-lang="en" lang="en">EN</button><button type="button" data-lang="pt" lang="pt-BR">PT</button>
     </div>
+    <button id="sound" class="sound" type="button" aria-pressed="true"><span aria-hidden="true" id="sound-ico">🔊</span> <span id="sound-text">Voice on</span></button>
     <div class="seg" role="tablist" data-i18n-aria="scen.label" aria-label="Which case">
       <button role="tab" type="button" data-scen="petshop" aria-selected="true"><span aria-hidden="true">🐾</span> <span data-i18n="scen.petshop">Pet shop</span></button>
       <button role="tab" type="button" data-scen="judge" aria-selected="false"><span aria-hidden="true">⚖</span> <span data-i18n="scen.judge">Hackathon judge</span></button>
     </div>
-    <button id="stop" class="stop" type="button" aria-keyshortcuts="Shift+S" data-i18n-title="stop.title" title="Stop all (Shift+S)"><span aria-hidden="true">■</span> <span data-i18n="stop">Stop all</span></button>
+    <button id="stop" class="stop" type="button" aria-pressed="false" aria-keyshortcuts="Shift+S" data-i18n-title="stop.title" title="Stop all (Shift+S)"><span aria-hidden="true">■</span> <span data-i18n="stop">Stop all</span></button>
   </div>
 </header>
 
@@ -36,60 +37,87 @@
 </div>
 
 <main>
-  <p class="strip"><span class="badge" data-i18n="badge">Sample data. Runs fully in your browser. No sign-up.</span> <span id="strip-text"></span> <span class="same" data-i18n="same">Same Fetch. Same safety. From pet food to pull requests.</span></p>
+  <h1 class="intro" data-i18n="hero.h1">Teach it once. Fetch handles the repeats.</h1>
 
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <h1 id="hero-title" data-i18n="hero.h1">Teach it once. Fetch handles the repeats.</h1>
-      <p class="pitch" data-i18n="hero.p1"></p>
-      <p data-i18n="hero.p2"></p>
-      <div class="row">
-        <button id="play" class="btn big-btn" type="button" data-i18n="play">▶ Watch the guided demo (2 min)</button>
-        <button id="explore" class="btn ghost" type="button" data-i18n="explore">Try it yourself, step by step</button>
+  <div class="room">
+    <section id="flow" class="appwin" data-i18n-aria="win.label" aria-label="The Fetch app">
+      <div class="winbar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><b id="win-title"></b><span class="badge" data-i18n="win.badge">Sample data, runs in your browser</span></div>
+      <nav class="rail" data-i18n-aria="steps.label" aria-label="Steps"><ol id="rail"></ol></nav>
+      <section id="stage" class="stage" tabindex="-1" aria-live="polite"></section>
+      <div class="actionbar" role="region" data-i18n-aria="ab.label" aria-label="Step controls">
+        <button id="back" class="btn ghost" type="button" data-i18n="back">← Back</button>
+        <p class="ab-status"><b id="ab-step"></b> <span id="ab-status" aria-live="polite"></span></p>
+        <button id="primary" class="btn primary" type="button"></button>
       </div>
-    </div>
-    <article class="livecard" aria-labelledby="live-title" aria-live="polite">
-      <header><h2 id="live-title" data-i18n="live.title">Live now</h2><button class="link" id="again" type="button" data-i18n="again">Run it again</button>
-        <svg class="pup" viewBox="0 0 160 150" aria-hidden="true"><path d="M30 40c-18 8-24 36-14 58 7 3 15-2 18-10 3-15 5-33 6-48z" fill="#a86e3b"/><path d="M130 40c18 8 24 36 14 58-7 3-15-2-18-10-3-15-5-33-6-48z" fill="#a86e3b"/><ellipse cx="80" cy="70" rx="48" ry="46" fill="#e9c48f"/><ellipse cx="80" cy="92" rx="25" ry="18" fill="#f7e6c8"/><ellipse class="eye" cx="62" cy="64" rx="5" ry="5.5" fill="#2b2118"/><ellipse class="eye" cx="98" cy="64" rx="5" ry="5.5" fill="#2b2118"/><ellipse cx="80" cy="84" rx="7.5" ry="5" fill="#2b2118"/><path d="M72 99q8 6 16 0" stroke="#7a3b2e" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="132" cy="126" r="17" fill="#cdeb3b"/><path d="M118 119c8 5 20 5 28 0M118 133c8-5 20-5 28 0" stroke="#fff" stroke-width="2.6" fill="none"/></svg></header>
-      <div id="livecase"></div>
-    </article>
-  </section>
+    </section>
 
-  <section class="why0" id="why" aria-labelledby="why-title">
-    <h2 id="why-title" data-i18n="why.title">Why does a repeat cost 0 tokens?</h2>
-    <p class="why-body" data-i18n="why.body"></p>
-    <div class="lanes">
-      <div class="lane agent">
-        <p class="lane-name" data-i18n="why.agent"></p>
-        <ol class="flow">
-          <li data-i18n="why.msg"></li>
-          <li class="big"><span data-i18n="why.model"></span><b id="why-agent-n">…</b></li>
-          <li data-i18n="why.tools"></li>
-        </ol>
+    <aside class="guide" aria-labelledby="guide-name">
+      <div class="guide-in">
+        <svg class="pup" viewBox="0 0 160 150" aria-hidden="true">
+          <g class="ears"><path class="ear l" d="M30 40c-18 8-24 36-14 58 7 3 15-2 18-10 3-15 5-33 6-48z" fill="#a86e3b"/><path class="ear r" d="M130 40c18 8 24 36 14 58-7 3-15-2-18-10-3-15-5-33-6-48z" fill="#a86e3b"/></g>
+          <ellipse cx="80" cy="70" rx="48" ry="46" fill="#e9c48f"/><ellipse cx="80" cy="92" rx="25" ry="18" fill="#f7e6c8"/>
+          <ellipse class="eye" cx="62" cy="64" rx="5" ry="5.5" fill="#2b2118"/><ellipse class="eye" cx="98" cy="64" rx="5" ry="5.5" fill="#2b2118"/>
+          <ellipse cx="80" cy="84" rx="7.5" ry="5" fill="#2b2118"/>
+          <path class="smile" d="M72 99q8 6 16 0" stroke="#7a3b2e" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <g class="mouth"><ellipse cx="80" cy="100" rx="8" ry="6" fill="#7a3b2e"/><ellipse cx="80" cy="103.5" rx="4.5" ry="2.6" fill="#e8838f"/></g>
+          <g class="toy"><circle cx="132" cy="126" r="17" fill="#cdeb3b"/><path d="M118 119c8 5 20 5 28 0M118 133c8-5 20-5 28 0" stroke="#fff" stroke-width="2.6" fill="none"/></g>
+        </svg>
+        <div class="say">
+          <p class="who"><b id="guide-name">Fetchy</b> <span id="guide-role"></span></p>
+          <div id="guide-text" aria-live="polite"></div>
+          <p id="guide-tap" class="tap" hidden></p>
+        </div>
+        <div class="guide-ctl">
+          <button id="play" class="btn tourbtn" type="button">▶ Guided demo</button>
+          <button id="again" class="link" type="button">↺ Hear it again</button>
+        </div>
+        <div id="tour" class="tour" hidden>
+          <div class="tour-bar"><div id="tour-progress"></div></div>
+          <div class="tour-ctl">
+            <span id="tour-count"></span>
+            <button id="tour-pause" type="button">Pause</button>
+            <button id="tour-next" type="button" aria-keyshortcuts="ArrowRight">Next →</button>
+            <button id="tour-exit" type="button" aria-keyshortcuts="Escape">Exit</button>
+          </div>
+        </div>
       </div>
-      <div class="lane recipe">
-        <p class="lane-name" data-i18n="why.fetch"></p>
-        <ol class="flow">
-          <li data-i18n="why.msg"></li>
-          <li class="big"><span data-i18n="why.recipe"></span><b id="why-recipe-n">…</b></li>
-          <li data-i18n="why.tools"></li>
-        </ol>
-      </div>
-    </div>
-    <p class="why-foot" data-i18n="why.foot"></p>
-  </section>
-
-  <section class="numbers" data-i18n-aria="numbers.label" aria-label="Measured numbers">
-    <dl id="numbers"></dl>
-    <p class="numbers-src" id="numbers-src"></p>
-  </section>
-
-  <div id="flow" class="flow-wrap">
-    <nav class="rail" data-i18n-aria="steps.label" aria-label="Steps">
-      <ol id="rail"></ol>
-    </nav>
-    <section id="stage" class="stage" tabindex="-1" aria-live="polite"></section>
+    </aside>
   </div>
+
+  <section class="hood" aria-labelledby="hood-title">
+    <h2 id="hood-title" class="hood-title" data-i18n="hood.title">Under the hood</h2>
+    <div class="why0" id="why">
+      <h3 data-i18n="why.title">Why does a repeat cost 0 tokens?</h3>
+      <p class="why-body" data-i18n="why.body"></p>
+      <div class="lanes">
+        <div class="lane agent">
+          <p class="lane-name" data-i18n="why.agent"></p>
+          <ol class="flow">
+            <li data-i18n="why.msg"></li>
+            <li class="big"><span data-i18n="why.model"></span><b id="why-agent-n">…</b></li>
+            <li data-i18n="why.tools"></li>
+          </ol>
+        </div>
+        <div class="lane recipe">
+          <p class="lane-name" data-i18n="why.fetch"></p>
+          <ol class="flow">
+            <li data-i18n="why.msg"></li>
+            <li class="big"><span data-i18n="why.recipe"></span><b id="why-recipe-n">…</b></li>
+            <li data-i18n="why.tools"></li>
+          </ol>
+        </div>
+      </div>
+      <p class="why-foot" data-i18n="why.foot"></p>
+    </div>
+    <div class="numbers" data-i18n-aria="numbers.label" aria-label="Measured numbers">
+      <dl id="numbers"></dl>
+      <p class="numbers-src" id="numbers-src"></p>
+    </div>
+    <div class="rules">
+      <h3 data-i18n="hood.rules">Enforced in code, not in a prompt</h3>
+      <ul class="guards"><li data-i18n-html="sf.g1"></li><li data-i18n-html="sf.g2"></li><li data-i18n-html="sf.g3"></li></ul>
+    </div>
+  </section>
 </main>
 
 <footer class="foot">
@@ -98,28 +126,6 @@
   <p class="closing" data-i18n="closing">Less repeating. More living.</p>
 </footer>
 
-<div id="dock" class="dock">
-  <div id="tour" class="tour" hidden role="region" aria-labelledby="tour-label">
-    <div class="tour-in">
-      <div class="tour-top"><span id="tour-label" data-i18n="tour.label">Guided demo</span> <span id="tour-count"></span></div>
-      <div class="tour-bar"><div id="tour-progress"></div></div>
-      <p id="tour-text" aria-live="polite"></p>
-      <div class="tour-ctl">
-        <button id="tour-pause" type="button" data-i18n="tour.pause">Pause</button>
-        <button id="tour-next" type="button" aria-keyshortcuts="ArrowRight" data-i18n="tour.next">Next →</button>
-        <button id="tour-exit" type="button" aria-keyshortcuts="Escape" data-i18n="tour.exit">Exit (Esc)</button>
-      </div>
-    </div>
-  </div>
-  <div class="actionbar" role="region" data-i18n-aria="ab.label" aria-label="Step controls">
-    <div class="ab-in">
-      <button id="back" class="btn ghost" type="button" data-i18n="back">← Back</button>
-      <p class="ab-status"><b id="ab-step"></b> <span id="ab-status" aria-live="polite"></span></p>
-      <button id="primary" class="btn primary" type="button"></button>
-    </div>
-  </div>
-</div>
-
-<script type="module" src="web/app.js"></script>
+<script type="module" src="web/app.js?v=8"></script>
 </body>
 </html>
