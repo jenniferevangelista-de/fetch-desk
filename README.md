@@ -6,7 +6,7 @@ Fetch is your autonomous agent for any task you repeat. The pet shop and the hac
 
 [![ci](https://github.com/jenniferevangelista-de/fetch-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/jenniferevangelista-de/fetch-desk/actions/workflows/ci.yml)
 
-**▶ Try it live:** [jenniferevangelista-de.github.io/fetch-desk](https://jenniferevangelista-de.github.io/fetch-desk/). No install, no login, no API key: the repeat work needs no model, so the demo really runs in your browser, on labelled sample data, in English or Portuguese. **▶ Demo video:** [youtu.be/Je3Fg1qmtbI](https://youtu.be/Je3Fg1qmtbI) (2:55) · Track: **Open Track**
+**▶ Try it live:** [jenniferevangelista-de.github.io/fetch-desk](https://jenniferevangelista-de.github.io/fetch-desk/). No install, no login, no API key: the repeat work needs no model, so the demo really runs in your browser, on labelled sample data, in English or Portuguese. **▶ Demo video:** [youtu.be/6DLgPBa7nuY](https://youtu.be/6DLgPBa7nuY) (2:59) · Track: **Open Track**
 
 ![Fetch: the app on the left, Fetchy the pup telling the story on the right](docs/screens/app.jpg)
 
