@@ -74,7 +74,7 @@ When you come back, the summary and the trace show what was done, what waits for
 | Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear. Misses, file by file: the 5 broken-data files are not noticed | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), [WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md) |
 | New attack phrasings (Adaption) | **6 → 38 of 50** hostile messages the guard had never seen are held after the fix, tested on a half kept aside (the half used to write the fix: 10 → 46 of 50); **0 of 100** plain messages newly held | [bench/adaption_results.json](bench/adaption_results.json) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
-| Tests | **49** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests | **51** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Cost to run | **US$ 0**: no model for repeats, no server, works offline | |
 
 ## The problem
@@ -157,7 +157,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
-| Tests + CI | 49 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests + CI | 51 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Web search | Only for the agent, only on new cases, read-only, through Keenable (partner tool), with Treg (partner tool) as the backup when Keenable fails. Nothing personal leaves; every page goes through the intake guard first. | [src/core/web.js](src/core/web.js), [src/core/guard.js](src/core/guard.js) | [tests/web.test.mjs](tests/web.test.mjs), [bench/keenable_results.json](bench/keenable_results.json), [bench/treg_results.json](bench/treg_results.json) |
 | Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 622 nodes, 1,478 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
 
@@ -233,7 +233,7 @@ node cli.mjs run --monitor          # unattended shift, live monitor at http://1
 node cli.mjs stop                   # from another terminal: kill switch (node cli.mjs resume to clear)
 node cli.mjs run --chaos            # failure drill: a tool and the model API fail on purpose
 python -m http.server 8000          # the web demo at http://localhost:8000 (any static server works)
-npm test                            # 49 tests
+npm test                            # 51 tests
 ```
 
 - **What runs live.** The recipes, the router, the intake guard, the approvals, the kill switch and the audit trail always run live, on every run. Only the two new cases that go to the AI agent are replays of recorded real runs by default, so `node cli.mjs run` needs no key and costs nothing.
