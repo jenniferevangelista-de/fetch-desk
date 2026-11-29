@@ -48,8 +48,8 @@ SCENES = [
     ("open", "jenni", "Hi, I'm Jennifer Evangelista, and I built Fetch: your repeat tasks, handled. Less repeating, more living. "
                       "My pup Fetchy will show you how.", 0.4),
     ("intro", "pup", "Woof! I'm Fetchy. Fetching the same ball every day is my favorite job.", 0.45),
-    ("daily", "pup", "Every day, the same task. A pet shop owner packs the same basket for Ana's cat. A judge checks the same rules "
-                     "in every repo.", 0.55),
+    ("daily", "pup", "Every month, Ana orders the same basket for her cat, Vegeta, and the pet shop owner packs it by hand. "
+                     "A judge checks the same rules in every repo.", 0.5),
     ("agent", "pup", "Hand it to an AI agent, and it thinks it all through again, every time: about thirteen thousand tokens and fourteen "
                      "seconds a case. And every repeat is one more chance to be tricked.", 0.6),
     ("meet", "pup", "Meet Fetch, your autonomous agent for any task you repeat. Teach it once, and it compiles your example into a recipe.", 0.4),
@@ -76,8 +76,8 @@ SCENES = [
                     "until a person says go.", 0.6),
     ("safety", "pup", "Guardrails in code, a live monitor, a kill switch, and an audit trail you can verify and replay. And every reply "
                       "the AI writes says it's an AI.", 0.5),
-    ("tech", "pup", TECH, 1.0),                                     # a moment to read all the cards
-    ("results", "pup", "Zero tokens a repeat. One point three milliseconds to stop. Twenty out of twenty traps. And zero dollars to run.", 1.0),
+    ("tech", "pup", TECH, 0.85),                                     # a moment to read all the cards
+    ("results", "pup", "Zero tokens a repeat. One point three milliseconds to stop. Twenty out of twenty traps. And zero dollars to run.", 0.85),
     ("peace", "pup", "Teach it once, then walk away. Ana gets her basket, the judge gets the checks, and I get my ball!", 0.7),
     ("end", "jenni", "Fetch. Your repeat tasks, handled. Less repeating. More living. Try it live at the link below: no install, no key.", 1.8),
 ]

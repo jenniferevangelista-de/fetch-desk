@@ -106,7 +106,7 @@ def main():
     for i in range(12):
         ti = a + 1.0 + (i + 1) * np.pi / 4.2
         if ti < S("intro")["end"]: add(sfx, ti, toc(), 0.35)
-    for key, off in (("Ana", 0), ("Ana", 1.2), ("A judge", 0), ("every repo", 0)):
+    for key, off in (("Ana", 0), ("packs", 0), ("A judge", 0), ("every repo", 0)):
         add(sfx, kw("daily", key, off), pop(), 0.7)
     a = S("agent")["start"]; add(sfx, kw("agent", "thirteen", 1.6), thud()); add(sfx, kw("agent", "fourteen", -0.3), thud(), 0.7)
     add(sfx, kw("agent", "tricked", -0.6), pop()); add(sfx, kw("agent", "tricked"), uhoh())

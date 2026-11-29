@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from film import DUR, FPS, H, W, WORK, S, app_meta, render  # noqa: E402
 
-MAX_S = 178.0           # the brief allows 3:00; the film stays under 2:58 (a speed-up of a few percent at most)
+MAX_S = 179.0           # the brief allows 3:00; the film stays at 2:59 at most (a speed-up of a few percent at most)
 
 
 def job(i): return render(i / FPS).tobytes()
@@ -56,7 +56,7 @@ def main():
     ar = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", str(out)],
                         capture_output=True, text=True).stdout.strip()
     print("film", round(dur, 2), "s, speed", round(speed, 3), "audio", ar, "Hz, gain", round(gain, 2), "dB, rendered in", round(time.time() - t0), "s")
-    assert dur <= 179.0, "the film is longer than 2:59"
+    assert dur <= 179.5, "the film is longer than 2:59"
 
     # review frames: the opening, the problem, every app scene, the real run, STOP, partners, criteria, the end
     rv = WORK / "review"; rv.mkdir(exist_ok=True)

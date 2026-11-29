@@ -285,10 +285,10 @@ def terminal(d, t, x, y, cmd, seed, size=30):
 
 
 # ------------------------------------------------------------------ small props
-def calendar(d, t, x0, y0, day, seed=400):
+def calendar(d, t, x0, y0, day, seed=400, head="EVERY DAY"):
     wrect(d, x0, y0, x0 + 300, y0 + 300, t, seed, 8, fill=CREAM)
     d.rectangle((x0 + 8, y0 + 8, x0 + 292, y0 + 70), fill=RED)
-    text(d, "EVERY DAY", x0 + 150, y0 + 40, 42, WHITE, "mm", "impact")
+    text(d, head, x0 + 150, y0 + 40, 42, WHITE, "mm", "impact")
     text(d, str(day), x0 + 150, y0 + 185, 130, INK, "mm", "impact")
     for i in range(2):
         wline(d, [(x0 + 80 + i * 140, y0 - 25), (x0 + 80 + i * 140, y0 + 25)], t, seed + 5 + i, 8)
@@ -396,17 +396,17 @@ def sc_intro(img, d, t):
 
 def sc_daily(img, d, t):
     a = S("daily")["start"]
-    day = 1 + int(max(0, t - a) * 2.2) % 30
-    calendar(d, t, 170, 160, day)
+    month = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()[int(max(0, t - a) * 1.1) % 12]   # Ana orders every month
+    calendar(d, t, 170, 160, month, head="EVERY MONTH")
     desk_set(d, t, 1.0)
     typing = math.sin(t * 30) * 7
     stick(d, t, (720, 800), 1.0, lean=10, armL=(30 + typing, -10), armR=(20 - typing, -20), legL=(170, 100), legR=(160, 95),
           mood="sad" if t > kw("daily", "A judge") else "normal", look=0.6, seed=1)
-    msgs = [(kw("daily", "Ana"), "the same basket for Vegeta"), (kw("daily", "Ana", 1.2), "the same basket, again"),
-            (kw("daily", "A judge"), "the same 11 rule checks"), (kw("daily", "every repo"), "the same checks, again")]
-    for i, (t0, s) in enumerate(msgs):
-        bubble(d, t, 1220 - i * 20, 150 + i * 150, s, 800 + i * 10, seg(t, t0, t0 + 0.35), who="today", size=38)
-    pile = int(min(14, max(0, (t - a - 0.6) * 2.2)))
+    msgs = [(kw("daily", "Ana"), "Ana", "the usual for Vegeta, my cat"), (kw("daily", "packs"), "Ana, next month", "the same basket, again"),
+            (kw("daily", "A judge"), "a judge", "the same 11 rule checks"), (kw("daily", "every repo"), "next repo", "the same checks, again")]
+    for i, (t0, who, s) in enumerate(msgs):
+        bubble(d, t, 1220 - i * 20, 150 + i * 150, s, 800 + i * 10, seg(t, t0, t0 + 0.35), who=who, size=38)
+    pile = int(min(11, max(0, (t - a - 0.6) * 2.2)))                # stays under the last bubble
     for i in range(pile):
         y = 940 - i * 22
         wrect(d, 1420 + (i % 2) * 18, y, 1700 + (i % 2) * 18, y + 18, t, 900 + i, 4, fill=WHITE)
