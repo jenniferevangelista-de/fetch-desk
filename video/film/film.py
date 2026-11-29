@@ -189,7 +189,7 @@ CALLOUTS = [
     ("owner", "you own", "stamp", "YOU OWN THE PET SHOP", RED),
     ("owner", "writes down", "check", "every click, written down", None),
     ("ask", "asks you once", "check", "asks once, never guesses", None),
-    ("ask", "Twenty five", "big", "25/30", "match; 5 come with a reason"),
+    ("ask", "Five match", "big", "5/6", "the 6th: a discount you gave"),
     ("live", "Ana's", "check", "Ana's basket: 0 tokens", None),
     ("live", "one click", "stamp", "YOUR OK: 1 CLICK", RED),
     ("new", "held for you", "stamp", "HELD FOR YOU", RED),

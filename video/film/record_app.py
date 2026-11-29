@@ -78,14 +78,13 @@ ACTS = [
     (kw("ask", "It asks", -0.3), PRESS, True),
     (kw("ask", "And before", -0.6), PRESS, True),
     (kw("ask", "replays", -0.2), PRESS, True),
-    (kw("ask", "Twenty five", -0.1), f"{F}.focusEl('.bt-table tr.different') || {F}.focusEl('.bt-table')", False),
-    # live: turned on, the inbox runs on its own; Ana's basket, then the replacement that waits for one click
+    (kw("ask", "Five match", -0.1), f"{F}.focusEl('.bt-table')", False),               # all six months, the different one included
+    # live: turned on, the inbox runs on its own (Ana's basket among them); the $59 replacement waits, and is approved in view
     (SC["live"]["start"] - 0.4, PRESS, True),
     (SC["live"]["start"] + 0.5, f"{F}.go('live', {{ scroll: true }}); {F}.runQueue()", False),
-    (kw("live", "Ana's"), focus_when("#f-M5"), False),
     (kw("live", "fifty-nine", -0.2), focus_when("#f-M4"), False),
     (kw("live", "one click", -0.1), f"await {U}(() => ({F}.per.petshop.feed || []).some((x) => x.id === 'M4' && x.status === 'awaiting_approval'), 8000); "
-                                    f"await {F}.act('M4', 'approve')", False),
+                                    f"{F}.focusEl('#f-M4'); await new Promise((r) => setTimeout(r, 450)); await {F}.act('M4', 'approve')", False),
     # something new: the message that orders the AI around is held; the new customer gets the agent, and you pick
     (SC["new"]["start"], focus_when("#f-M8"), False),
     (kw("new", "A customer", -0.2), focus_when("#f-M7 .agentbox"), False),

@@ -54,8 +54,8 @@ SCENES = [
     ("meet", "pup", "Meet Fetch, for any task you repeat. Teach it once, and it compiles your example into a recipe. Plain code.", 0.5),
     ("zero", "pup", "Now a repeat costs zero tokens and six hundredths of a millisecond. Same answer, every time.", 0.5),
     ("owner", "pup", "Example one: you own the pet shop. You teach Fetch once, right in the app, and it writes down every click.", 0.4),
-    ("ask", "pup", "Not sure where a value comes from? It asks you once, instead of guessing. And before going live, it replays thirty "
-                   "past cases. Twenty five match, and the other five come with a reason.", 0.45),
+    ("ask", "pup", "Not sure where a value comes from? It asks you once, instead of guessing. And before going live, it replays Vegeta's "
+                   "last six months. Five match; the sixth was a birthday discount you gave by hand.", 0.45),
     ("live", "pup", "Then it works alone. Ana's basket goes out on its own, and a fifty-nine dollar replacement waits for your one click.", 0.5),
     ("new", "pup", "Something new? A message that orders the AI around is held for you. A customer nobody taught gets the AI agent, "
                    "with options priced by code. You pick.", 0.45),
