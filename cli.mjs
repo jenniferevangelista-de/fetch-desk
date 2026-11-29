@@ -16,7 +16,9 @@ import { AuditLog, verify, replay, parseJSONL } from './src/core/audit.js';
 import { KillSwitch } from './src/core/killswitch.js';
 import { run } from './src/core/runtime.js';
 import { route } from './src/core/router.js';
-import { runAgent, replayer, PETSHOP_SYSTEM, JUDGE_SYSTEM } from './src/core/agent.js';
+import { runAgent, replayer, PETSHOP_SYSTEM, JUDGE_SYSTEM, WEB_NOTE } from './src/core/agent.js';
+import { keenableClient, replayWeb, webTools } from './src/core/web.js';
+import { CUSTOMERS } from './src/scenarios/petshop/data.js';
 import { inspect } from './src/core/intake.js';
 import { redact } from './src/scenarios/judge/checks.js';
 import { now } from './src/core/util.js';
@@ -145,13 +147,17 @@ async function shift() {
   const pace = Number(flag('pace', 0)) * 1000;
   // Cost cap, enforced below: once the live agent has spent this much, no new agent case starts.
   const budget = llmLive ? Number(flag('budget', 1)) : 0;
-  audit.write('shift_start', { scenarios: names, mode: 'unattended', tokens: 0, budget_usd: budget });
+  audit.write('shift_start', { scenarios: names, mode: 'unattended', tokens: 0, budget_usd: budget, web: llmLive && !flag('no-web') ? 'Keenable (' + keenableClient().mode + ')' : 'off' });
   const t0 = now();
   const rows = [];
   for (const n of names) {
     const S = SCEN[n];
     const recipes = await S.build();
     const tb = S.make({ latencyMs: Number(flag('slow', 0)) });
+    // Web search for the agent (Keenable, partner): live with --live-agent, off with --no-web. Recipes never use it.
+    const privateWords = n === 'petshop' ? Object.values(CUSTOMERS).flatMap((c) => [c.name, c.first_name, c.pet]) : [];
+    const webOn = !!llmLive && !flag('no-web');
+    if (webOn) Object.assign(tb.tools, webTools(keenableClient(), { privateWords }));
     if (chaos && tb.tools.ship_item) {
       const real = tb.tools.ship_item.run;
       let once = true;
@@ -191,7 +197,8 @@ async function shift() {
           audit.write('queued_for_person', { case: m.id, step: 'agent', why: `live agent budget of US$ ${budget} reached (spent US$ ${totals.cost.toFixed(4)})` });
         } else {
           try {
-            const a = await runAgent({ llm, model: llmLive ? MODEL : rec.model, system: S.system, toolbox: tb, prompt: rec?.prompt || JSON.stringify(m.trigger), audit, kill });
+            if (!llmLive && rec?.web) Object.assign(tb.tools, webTools(replayWeb(rec.web), { privateWords }));
+            const a = await runAgent({ llm, model: llmLive ? MODEL : rec.model, system: S.system + (webOn || rec?.web ? WEB_NOTE : ''), toolbox: tb, prompt: rec?.prompt || JSON.stringify(m.trigger), audit, kill });
             const tokens = llmLive ? a.tokens : rec.tokens;
             totals.tokens += tokens;
             if (llmLive) {

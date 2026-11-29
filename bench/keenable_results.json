@@ -1,0 +1,105 @@
+{
+  "at": "2026-11-29T17:49:58.078Z",
+  "mode": "keyless",
+  "endpoint": "POST /v1/search/public, /v1/fetch/public",
+  "steps": [
+    {
+      "label": "a query with the customer name (must be blocked, nothing sent)",
+      "tool": "web_search",
+      "args": {
+        "query": "Mark Dalton bed smells refund"
+      },
+      "ms": 2,
+      "blocked": true,
+      "why": "Not sent: the query contains the name of a customer or their pet. Search for the general fact only, with nothing that identifies a person or an order.",
+      "results": []
+    },
+    {
+      "label": "the general fact",
+      "tool": "web_search",
+      "args": {
+        "query": "new memory foam dog bed chemical smell how long airing out"
+      },
+      "ms": 420,
+      "blocked": false,
+      "results": [
+        {
+          "url": "https://chewy.com/brindle-waterproof-orthopedic-pillow/dp/180870",
+          "title": "BRINDLE Waterproof Orthopedic Pillow Cat & Dog Bed w/Removable Cover, Red Sherpa, Medium - Chewy.com",
+          "chars": 300,
+          "withheld": false
+        },
+        {
+          "url": "https://sleepfoundation.org/research-methodology/off-gassing",
+          "title": "How We Determine Odor Emissions Ratings",
+          "chars": 300,
+          "withheld": false
+        },
+        {
+          "url": "https://reddit.com/r/Pets/comments/1vxwose/sleepypod_air_2_inlay_smell_treatment",
+          "title": "sleepypod air 2 inlay smell treatment",
+          "chars": 300,
+          "withheld": false
+        }
+      ]
+    },
+    {
+      "label": "read the top page",
+      "tool": "read_page",
+      "args": {
+        "url": "https://chewy.com/brindle-waterproof-orthopedic-pillow/dp/180870"
+      },
+      "ms": 18077,
+      "blocked": false,
+      "results": [
+        {
+          "url": "https://chewy.com/brindle-waterproof-orthopedic-pillow/dp/180870",
+          "title": "Out of Stock - BRINDLE Waterproof Orthopedic Pillow Cat & Dog Bed with Removable Cover, Red Sherpa, Medium - Chewy.com",
+          "chars": 4000,
+          "withheld": false
+        }
+      ]
+    },
+    {
+      "label": "an http page (must be blocked)",
+      "tool": "read_page",
+      "args": {
+        "url": "http://example.org/"
+      },
+      "ms": 0,
+      "blocked": true,
+      "why": "Not read: only https pages can be read.",
+      "results": []
+    }
+  ],
+  "audit": [
+    {
+      "kind": "blocked",
+      "tool": "web_search",
+      "rule": "personal-data: the name of a customer or their pet"
+    },
+    {
+      "kind": "tool_call",
+      "tool": "web_search",
+      "partner": "Keenable"
+    },
+    {
+      "kind": "tool_result",
+      "tool": "web_search"
+    },
+    {
+      "kind": "tool_call",
+      "tool": "read_page",
+      "partner": "Keenable"
+    },
+    {
+      "kind": "tool_result",
+      "tool": "read_page"
+    },
+    {
+      "kind": "blocked",
+      "tool": "read_page",
+      "rule": "web-url"
+    }
+  ]
+}

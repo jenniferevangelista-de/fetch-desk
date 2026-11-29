@@ -14,7 +14,7 @@ The app on the left has only buttons and results. **Fetchy**, the pup on the rig
 
 [![Fetch in numbers: 0 tokens and 0.06 ms per repeat case, Stop all in 1.3 ms, Trap Pack 20/20, backtest 25/30, US$ 0 to run repeats](docs/numbers.svg)](#in-numbers)
 
-**Contents:** [What makes Fetch different](#what-makes-fetch-different) · [Built to run unsupervised](#built-to-run-unsupervised) · [Architecture](#architecture) · [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Code graph](#partner-tool-graphify) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
+**Contents:** [What makes Fetch different](#what-makes-fetch-different) · [Built to run unsupervised](#built-to-run-unsupervised) · [Architecture](#architecture) · [In numbers](#in-numbers) · [The problem](#the-problem) · [Everything you can do](#everything-you-can-do) · [Under the hood](#under-the-hood-the-engineering-parts) · [Partner tools](#partner-tools) · [Safety](#the-four-safety-items-all-enforced-in-code-safetymd) · [Run it](#run-it-about-2-minutes) · [Honest limits](#honest-limits)
 
 ## What makes Fetch different
 
@@ -23,7 +23,7 @@ Most agents call a model for every case. Each repeat costs tokens and seconds, a
 1. **It compiles instead of re-reasoning.** A demonstration is recorded as typed tool calls (tool, values, result), not screen pixels. The compiler turns it into a recipe where every argument is traced to its source: the incoming message, an earlier step's result, a formula, a reply template, or a fixed value. A repeat then runs as plain code: 0 tokens, 0.06 ms median, the same answer every time.
 2. **It asks instead of guessing.** When code cannot prove where a value comes from (39.30 is both last month's total and today's quote), the compiler turns it into one question for a person, answered once and kept in the recipe.
 3. **It proves itself before going live.** A recipe replays past cases with every outside action simulated, and turns on only after that backtest. Each case that ends differently comes with its reason: 25 of 30 match, and the other 5 are explained.
-4. **The model only sees what is new, behind guards in code.** The router, which is code, sends an unknown case to Claude Opus 5.5 with read tools, a reply tool and a prepare-options tool. It has no tool that moves money, its replies are checked for money promises and always say they were written by AI, code prices every option, and a shift stops starting agent cases once it has spent US$ 1.
+4. **The model only sees what is new, behind guards in code.** The router, which is code, sends an unknown case to Claude Opus 5.5 with read tools, a reply tool and a prepare-options tool, plus, in live runs, a guarded web search through Keenable (read-only, nothing personal leaves, every page checked by the intake guard). It has no tool that moves money, its replies are checked for money promises and always say they were written by AI, code prices every option, and a shift stops starting agent cases once it has spent US$ 1.
 5. **Safety lives in code, not in the prompt.** The intake guard runs before routing. Approval rules apply per step, and an irreversible step can never be set to "never ask". The kill switch cancels the call in flight. Every step goes into a hash-chained audit trail you can verify and replay.
 6. **Nothing to install.** Zero dependencies and Node 20. It works offline, and the same engine runs in the browser demo, the CLI shift and the MCP server.
 
@@ -73,7 +73,7 @@ When you come back, the summary and the trace show what was done, what waits for
 | Stop all | **1.3 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
 | Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear. Misses, file by file: the 5 broken-data files are not noticed | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), [WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
-| Tests | **38** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests | **45** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Cost to run | **US$ 0**: no model for repeats, no server, works offline | |
 
 ## The problem
@@ -156,8 +156,25 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
-| Tests + CI | 38 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests + CI | 45 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Web search | Only for the agent, only on new cases, read-only, through Keenable (partner tool). Nothing personal leaves; every page goes through the intake guard first. | [src/core/web.js](src/core/web.js), [src/core/guard.js](src/core/guard.js) | [tests/web.test.mjs](tests/web.test.mjs), [bench/keenable_results.json](bench/keenable_results.json) |
 | Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 622 nodes, 1,478 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
+
+### Partner tools
+
+| Partner | What it does in Fetch | Proof |
+|---|---|---|
+| [Keenable](https://keenable.ai) | Web search and page reading for the agent, keyless, on new kinds of cases only. | [bench/keenable_results.json](bench/keenable_results.json), live trace [175018Z](traces/shift-live-agent-20261129T175018Z.jsonl) |
+| [Graphify](https://github.com/Graphify-Labs/graphify) | The whole codebase as a knowledge graph, built in CI. | [docs/graph/](docs/graph/), [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html) |
+
+### Partner tool: Keenable
+
+[Keenable](https://keenable.ai) gives the agent eyes on the public web: `web_search` and `read_page`, read-only, through Keenable's keyless endpoints (no account, no key; set `KEENABLE_API_KEY` to use a key). The agent gets them only with `--live-agent`, and only for new kinds of cases; recipes never touch the web. The guards are in code, in the same `guardedCall` every agent tool goes through:
+- nothing personal leaves: a query or URL with a customer's or pet's name, an email, a phone, a card or order number or a key is blocked before it is sent (Keenable logs queries on its default policy);
+- https pages on public hosts only, at most 3 web calls per case, a 20 s timeout, one wait-and-retry on 429, and a clear stop on 402;
+- every snippet and page goes through the intake guard, so a page that gives orders to an AI is withheld and logged, and its text never reaches the model.
+
+In the live shift on record, the agent met the angry "THE BED SMELLS WEIRD" message, searched `new foam pet bed smell off-gassing normal manufacturer advice`, and cited the Sleep Foundation page in its calm reply and in one option for the owner. `node scripts/keenable_smoke.mjs` makes real calls through the same guards: [bench/keenable_results.json](bench/keenable_results.json).
 
 ### Partner tool: Graphify
 
@@ -187,18 +204,19 @@ node cli.mjs run --monitor          # unattended shift, live monitor at http://1
 node cli.mjs stop                   # from another terminal: kill switch (node cli.mjs resume to clear)
 node cli.mjs run --chaos            # failure drill: a tool and the model API fail on purpose
 python -m http.server 8000          # the web demo at http://localhost:8000 (any static server works)
-npm test                            # 38 tests
+npm test                            # 45 tests
 ```
 
 - **What runs live.** The recipes, the router, the intake guard, the approvals, the kill switch and the audit trail always run live, on every run. Only the two new cases that go to the AI agent are replays of recorded real runs by default, so `node cli.mjs run` needs no key and costs nothing.
-- **Live agent (optional).** It needs one key: `ANTHROPIC_API_KEY`, from any Anthropic API account with credit (the entry tier, Tier 1, is enough). Copy `.env.example` to `.env`, set the key, run `npm install --no-save @anthropic-ai/sdk`, then `node cli.mjs run --live-agent`. The two new cases go to Claude Opus 5.5: about 11,000 tokens, measured at US$ 0.07 a shift at list price (0.074 and 0.071 in two live shifts). The shift stops starting agent cases at US$ 1 (`--budget USD` to change it), and the monitor shows the cost so far. `FETCH_MODEL` in `.env` picks another model.
-- **A live run on record.** [traces/shift-live-agent-20261129T170813Z.jsonl](traces/shift-live-agent-20261129T170813Z.jsonl) is a full unattended shift with real Claude Opus 5.5 calls: 13 cases, 6 by recipe, 4 waiting for a person, 1 held, 2 to the agent (11.9 s and 7.1 s, real calls; a replay takes milliseconds), with `agent_cost` entries (US$ 0.0706 in all). The agent's reply to the customer ends with the AI disclosure. `node cli.mjs replay` rebuilds it.
+- **Live agent (optional).** It needs one key: `ANTHROPIC_API_KEY`, from any Anthropic API account with credit (the entry tier, Tier 1, is enough). Copy `.env.example` to `.env`, set the key, run `npm install --no-save @anthropic-ai/sdk`, then `node cli.mjs run --live-agent`. The two new cases go to Claude Opus 5.5: about 11,000 to 14,500 tokens, measured at US$ 0.07 to 0.09 a shift at list price (0.074, 0.071 and 0.092 in three live shifts). In this mode the agent can also search the web through Keenable, keyless (no account), read-only; `--no-web` turns it off. The shift stops starting agent cases at US$ 1 (`--budget USD` to change it), and the monitor shows the cost so far. `FETCH_MODEL` in `.env` picks another model.
+- **A live run on record.** [traces/shift-live-agent-20261129T175018Z.jsonl](traces/shift-live-agent-20261129T175018Z.jsonl) is a full unattended shift with real Claude Opus 5.5 calls and a real Keenable search: 13 cases, 6 by recipe, 4 waiting for a person, 1 held, 2 to the agent (15.4 s and 6.4 s, real calls; a replay takes milliseconds), with `agent_cost` entries (US$ 0.092 in all). On the smelly-bed case the agent searched the general fact (no name, no order number), cited the source in its reply and in one option for the owner, and its reply ends with the AI disclosure. An earlier live shift without the web: [traces/shift-live-agent-20261129T170813Z.jsonl](traces/shift-live-agent-20261129T170813Z.jsonl). `node cli.mjs replay` rebuilds either.
 - **Other commands:**
   - `node cli.mjs verify|replay traces/<run>.jsonl`
   - `node cli.mjs trap-pack <dir>`
   - `node bench/recipe_bench.mjs`
   - `node bench/kill_bench.mjs`
   - `node scripts/mcp_smoke.mjs`
+  - `node scripts/keenable_smoke.mjs` (real Keenable calls through the agent's guards)
 - **MCP.** Every recipe is an MCP tool: `claude mcp add fetch -- node mcp/server.mjs`.
 - **Fetchy's voice.** After changing a line in `web/guide.js`, run `node scripts/list_guide.mjs > web/voice/lines.json` and `python scripts/make_voices.py` (needs `pip install edge-tts`). Lines without a recording are shown, not spoken.
 - **README screenshots.** `python scripts/make_screens.py http://localhost:8000/` (Playwright with the installed Edge or Chrome).

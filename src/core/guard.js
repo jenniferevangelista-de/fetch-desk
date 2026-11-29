@@ -1,6 +1,7 @@
 // Guardrails in code for the agent. The agent may read, write a calm holding
 // reply and prepare options for a person. It may not promise money, discounts
 // or anything "forever", and it never gets the tools that move money.
+import { WEB_LIMIT, checkOutgoing, checkUrl, screenWeb } from './web.js';
 
 const PROMISE = [
   { rule: 'promises-refund', rx: /\b(we(?:'| wi)ll|i(?:'| wi)ll|we are going to|i am going to|you(?:'| wi)ll (?:get|receive))\b[^.!?\n]{0,40}\b(refund|money back|reimburse)/i },
@@ -25,13 +26,29 @@ export function agentTools(toolbox) {
   return Object.fromEntries(Object.entries(toolbox.tools).filter(([, t]) => t.agent === true));
 }
 
-/** Wrap a toolbox so a call from the agent is checked before it runs. */
+/** Wrap a toolbox so a call from the agent is checked before it runs. One wrapper per agent case. */
 export function guardedCall(toolbox, audit) {
+  let webCalls = 0;
   return async (tool, args) => {
     const spec = toolbox.tools[tool];
     if (!spec || spec.agent !== true) {
       audit?.write('blocked', { what: tool, rule: 'not an agent tool (money and irreversible actions stay with the owner)' });
       return { blocked: true, why: 'This tool is not available to the agent. Prepare options for the owner instead.' };
+    }
+    if (spec.web) {
+      // The web (Keenable): nothing personal leaves, https public pages only, a few calls per case.
+      const sent = spec.web === 'search' ? args.query : args.url;
+      const block = (rule, why) => { audit?.write('blocked', { what: tool, rule }); return { blocked: true, why }; };
+      if (webCalls >= WEB_LIMIT) return block('web-limit', `Not sent: this case already used its ${WEB_LIMIT} web calls. Decide with what you have, or ask a person.`);
+      if (spec.web === 'read') { const u = checkUrl(sent); if (!u.ok) return block('web-url', `Not read: ${u.why}.`); }
+      const p = checkOutgoing(sent, spec.privateWords || []);
+      if (!p.ok) return block(`personal-data: ${p.hits.join(', ')}`, `Not sent: the ${spec.web === 'search' ? 'query' : 'URL'} contains ${p.hits.join(' and ')}. Search for the general fact only, with nothing that identifies a person or an order.`);
+      webCalls += 1;
+      audit?.write('tool_call', { tool, args, by: 'agent', partner: 'Keenable' });
+      const { out, held } = screenWeb(await spec.run(args, toolbox.ctx));
+      for (const h of held) audit?.write('blocked', { what: tool, rule: 'web page gives orders to an AI (intake guard)', url: h.url, why: h.why });
+      audit?.write('tool_result', { tool, summary: JSON.stringify(out).slice(0, 140), by: 'agent', withheld: held.length });
+      return out;
     }
     if (tool === 'send_reply') {
       const g = checkReply(args.text || '');
