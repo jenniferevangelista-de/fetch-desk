@@ -5,7 +5,7 @@ import { sha256Hex } from '../src/core/sha256.js';
 import { AuditLog, verify, replay, parseJSONL } from '../src/core/audit.js';
 import { KillSwitch } from '../src/core/killswitch.js';
 import { compile, resolve, bindArg } from '../src/core/compiler.js';
-import { run, renderTemplate, splitSentences } from '../src/core/runtime.js';
+import { run, renderTemplate, splitSentences, needsApproval } from '../src/core/runtime.js';
 import { route } from '../src/core/router.js';
 import { parsePath, formatPath, getPath } from '../src/core/util.js';
 
@@ -116,6 +116,19 @@ test('approval policy pauses, then resumes exactly where it stopped', async () =
   assert.deepEqual(log.map((l) => l[0]), ['give', 'say']);
   assert.ok(verify(audit.entries).ok);
   assert.ok(audit.entries.some((e) => e.kind === 'approval' && e.data.decision === 'approved'));
+});
+
+test('an irreversible step can never be set to "never ask": the engine still asks', () => {
+  const charge = { tool: 'charge_card', irreversible: true, policy: { mode: 'never' } };
+  assert.equal(needsApproval(charge, {}, {}).need, true);
+  assert.equal(needsApproval({ ...charge, policy: undefined }, {}, {}).need, true);
+  assert.equal(needsApproval({ ...charge, policy: { mode: 'when' } }, {}, {}).need, true); // a rule with no condition is not a rule
+  // A person's condition still works: the same price as last month runs, a changed price asks.
+  const when = { ...charge, policy: { mode: 'when', when: { left: 'step1.price_changed', op: 'truthy' }, label: 'price changed' } };
+  assert.equal(needsApproval(when, { step1: { price_changed: false } }, {}).need, false);
+  assert.equal(needsApproval(when, { step1: { price_changed: true } }, {}).need, true);
+  // An ordinary step set to "never ask" just runs.
+  assert.equal(needsApproval({ tool: 'send_reply', policy: { mode: 'never' } }, {}, {}).need, false);
 });
 
 test('a rejected step stops the run and nothing after it happens', async () => {

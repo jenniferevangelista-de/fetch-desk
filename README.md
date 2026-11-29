@@ -109,7 +109,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
-| Tests + CI | 35 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests + CI | 36 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 
 ## The four safety items, all enforced in code ([SAFETY.md](SAFETY.md))
 
@@ -134,11 +134,12 @@ git clone https://github.com/jenniferevangelista-de/fetch-desk && cd fetch-desk
 node cli.mjs run --monitor          # unattended shift, live monitor at http://127.0.0.1:8765
 node cli.mjs stop                   # from another terminal: kill switch (node cli.mjs resume to clear)
 python -m http.server 8000          # the web demo at http://localhost:8000 (any static server works)
-npm test                            # 35 tests
+npm test                            # 36 tests
 ```
 
 - **What runs live.** The recipes, the router, the intake guard, the approvals, the kill switch and the audit trail always run live, on every run. Only the two new cases that go to the AI agent are replays of recorded real runs by default, so `node cli.mjs run` needs no key and costs nothing.
-- **Live agent (optional).** It needs one key: `ANTHROPIC_API_KEY`, from any Anthropic API account with credit (the entry tier, Tier 1, is enough). Copy `.env.example` to `.env`, set the key, run `npm install --no-save @anthropic-ai/sdk`, then `node cli.mjs run --live-agent`. The two new cases go to Claude Opus 5.5: about 11,000 tokens, about US$ 0.15 a shift. `FETCH_MODEL` in `.env` picks another model.
+- **Live agent (optional).** It needs one key: `ANTHROPIC_API_KEY`, from any Anthropic API account with credit (the entry tier, Tier 1, is enough). Copy `.env.example` to `.env`, set the key, run `npm install --no-save @anthropic-ai/sdk`, then `node cli.mjs run --live-agent`. The two new cases go to Claude Opus 5.5: about 11,000 tokens, measured at US$ 0.074 a shift at list price. The shift stops starting agent cases at US$ 1 (`--budget USD` to change it), and the monitor shows the cost so far. `FETCH_MODEL` in `.env` picks another model.
+- **A live run on record.** [traces/shift-live-agent-20261129T165716Z.jsonl](traces/shift-live-agent-20261129T165716Z.jsonl) is a full unattended shift with real Claude Opus 5.5 calls: 13 cases, 6 by recipe, 4 waiting for a person, 1 held, 2 to the agent (13.6 s and 7.3 s, real calls; a replay takes milliseconds), with `agent_cost` entries. `node cli.mjs replay` rebuilds it.
 - **Other commands:**
   - `node cli.mjs verify|replay traces/<run>.jsonl`
   - `node cli.mjs trap-pack <dir>`

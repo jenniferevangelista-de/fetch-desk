@@ -749,7 +749,7 @@ function stepCard(s, i, editable) {
   const st = LS();
   const pend = new Set(st.draft.ambiguities.filter((a) => !st.answered.has(a.id) && a.step === i).map((a) => a.arg));
   const p = s.policy || { mode: 'never' };
-  const rules = ['never', 'always', 'when'].map((m) => `<option value="${m}" ${p.mode === m ? 'selected' : ''}>${t('rule.' + m)}</option>`).join('');
+  const rules = (s.irreversible ? ['always', 'when'] : ['never', 'always', 'when']).map((m) => `<option value="${m}" ${p.mode === m ? 'selected' : ''}>${t('rule.' + m)}</option>`).join('');
   return `<li><div class="stephead"><span class="tool">${esc(toolLabel(s.tool))}</span>${s.irreversible ? ` <span class="chip c-money">${t('recipe.final')}</span>` : ''}</div>
     <dl class="args">${Object.entries(s.args).map(([k, a]) => `<dt>${esc(k)}</dt><dd>${pend.has(k) ? chip(a.binding, true) : ''}${chip(a.binding)}</dd>`).join('')}</dl>
     <div class="policy">${editable ? `<label>${t('recipe.ask', { who: W().whoTo })} <select data-policy="${i}">${rules}</select></label> ${p.mode === 'when' ? condEditor(p.when, i, 'policy') : ''}` : `<span class="meta">${t('recipe.rulesafter')}</span>`}</div>

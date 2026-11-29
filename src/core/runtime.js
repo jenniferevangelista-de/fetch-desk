@@ -94,6 +94,9 @@ export function describeCond(c) {
 /** never | always | when(cond). `args.x` in a condition means this step's own argument. */
 export function needsApproval(step, scope, args) {
   const p = step.policy || { mode: 'never' };
+  // Floor enforced here, whatever the rule says: an irreversible step (charge a card, refund,
+  // flag a team) can never be set to "never ask". It keeps "always" or a person's condition.
+  if (step.irreversible && p.mode !== 'always' && !(p.mode === 'when' && p.when)) return { need: true, why: p.label || 'an irreversible step always has a rule; "never ask" is not allowed' };
   if (p.mode === 'always') return { need: true, why: p.label || 'this step always asks first' };
   if (p.mode === 'when' && evalCond(p.when, { ...scope, args })) return { need: true, why: p.label || describeCond(p.when) };
   return { need: false };

@@ -1,2 +1,2 @@
 track = "Open Track"
-pitch = "Teach it once, then walk away: Fetch repeats your tasks with 0 tokens, asks before anything sensitive, and hands anything new to an agent that asks instead of guessing."
+pitch = "Learns any repeat task from one demonstration, then runs it unattended with no AI (0 tokens, under 1 ms), asks before anything sensitive, hands new cases to a guarded agent, and stops mid-call on command."

@@ -2,7 +2,7 @@
 // Fetch from the command line: an unattended shift, with a live monitor and a
 // kill switch. No dependencies; Node 20+.
 //
-//   node cli.mjs run   [--scenario petshop|judge|both] [--monitor] [--slow MS] [--live-agent]
+//   node cli.mjs run   [--scenario petshop|judge|both] [--monitor] [--slow MS] [--live-agent [--budget USD]]
 //   node cli.mjs stop  [reason]      kill switch from any terminal (survives restarts)
 //   node cli.mjs resume              a person clears the kill switch
 //   node cli.mjs verify <trace>      check the hash chain
@@ -36,6 +36,10 @@ for (const file of [join(ROOT, '.env'), join(process.cwd(), '.env')]) {
   }
 }
 const MODEL = process.env.FETCH_MODEL || 'claude-opus-5-5';
+// List price in USD per million tokens (input, output), the same table as bench/agent_bench.mjs.
+// An unknown model is priced as Opus, the most expensive, so the cap errs on the safe side.
+const PRICE = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] };
+const costOf = (u, model) => { const p = PRICE[model] || PRICE['claude-opus-5-5']; return ((u.input_tokens || 0) * p[0] + (u.output_tokens || 0) * p[1]) / 1e6; };
 const STATE = join(process.cwd(), '.fetch');
 const STOP = join(STATE, 'STOP');
 const [, , cmd = 'help', ...rest] = process.argv;
@@ -134,7 +138,9 @@ async function shift() {
   const recorded = JSON.parse(readFileSync(join(ROOT, 'web', 'agent_runs.json'), 'utf8'));
   const llmLive = flag('live-agent') ? await liveLLM() : null;
   const pace = Number(flag('pace', 0)) * 1000;
-  audit.write('shift_start', { scenarios: names, mode: 'unattended', tokens: 0, budget_usd: llmLive ? 1 : 0 });
+  // Cost cap, enforced below: once the live agent has spent this much, no new agent case starts.
+  const budget = llmLive ? Number(flag('budget', 1)) : 0;
+  audit.write('shift_start', { scenarios: names, mode: 'unattended', tokens: 0, budget_usd: budget });
   const t0 = now();
   const rows = [];
   for (const n of names) {
@@ -162,11 +168,20 @@ async function shift() {
         const rec = recorded[`${n}_${m.id}`];
         const llm = llmLive || (rec ? replayer(rec) : null);
         if (!llm) outcome = 'new kind of case: queued for a person (no agent run available)';
-        else {
+        else if (llmLive && totals.cost >= budget) {
+          totals.agent -= 1; totals.waiting += 1; // counted as waiting for a person, not as an agent case
+          outcome = `budget of US$ ${budget} reached: queued for a person`;
+          audit.write('queued_for_person', { case: m.id, step: 'agent', why: `live agent budget of US$ ${budget} reached (spent US$ ${totals.cost.toFixed(4)})` });
+        } else {
           try {
             const a = await runAgent({ llm, model: llmLive ? MODEL : rec.model, system: S.system, toolbox: tb, prompt: rec?.prompt || JSON.stringify(m.trigger), audit, kill });
             const tokens = llmLive ? a.tokens : rec.tokens;
             totals.tokens += tokens;
+            if (llmLive) {
+              const usd = costOf(a.usage, MODEL);
+              totals.cost += usd;
+              audit.write('agent_cost', { case: m.id, model: MODEL, input_tokens: a.usage.input_tokens, output_tokens: a.usage.output_tokens, usd: Math.round(usd * 10000) / 10000, shift_usd: Math.round(totals.cost * 10000) / 10000, budget_usd: budget });
+            }
             outcome = `agent (${llmLive ? 'live' : 'recorded run'}, ${tokens} tokens): ${tb.ctx.pendingOptions ? tb.ctx.pendingOptions.options.length + ' priced options wait for a person' : 'asked a person'}`;
           } catch (e) {
             outcome = e.name === 'Halted' ? 'agent stopped by the kill switch' : 'agent error: ' + e.message;
@@ -182,6 +197,7 @@ async function shift() {
   audit.write('shift_end', { status: kill.engaged ? 'stopped' : 'finished', ms: Math.round(now() - t0), ...totals });
   const v = verify(audit.entries);
   console.log(`\n${kill.engaged ? 'STOPPED' : 'finished'}: ${totals.cases} cases, ${totals.recipe} by recipe (0 tokens), ${totals.waiting} waiting for a person, ${totals.person} held, ${totals.agent} to the agent. Trace ${relative(process.cwd(), file)} (${v.ok ? 'chain intact' : 'chain BROKEN'}, ${audit.entries.length} entries).`);
+  if (llmLive) console.log(`Live agent cost: US$ ${totals.cost.toFixed(4)} at list price (cap US$ ${budget} a shift).`);
   if (!llmLive && totals.agent) console.log('Recipes ran live; the agent replayed recorded real runs. For live agent calls: set ANTHROPIC_API_KEY in .env and add --live-agent (see README, Run it).');
   close();
   if (mon && flag('hold')) await new Promise((r) => setTimeout(r, Number(flag('hold')) * 1000));
