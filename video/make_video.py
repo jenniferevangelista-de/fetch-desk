@@ -43,8 +43,6 @@ FX, FY, FW, FH = 36, 32, 1376, 860         # where the recording sits in the fra
 CX = (FX + FW + W) // 2                    # centre of the right column
 URL = "jenniferevangelista-de.github.io/fetch-desk"
 INK, INK2, LIME, WHITE, SOFT = (28, 39, 51), (40, 54, 69), (205, 235, 59), (255, 255, 255), (168, 184, 199)
-CREDIT_IDEA = ("Inspired by the idea behind Muscle Memory (Builder Agent-Native Hackathon winner). Different code, different "
-               "business, plus a kill switch, a hash-chained audit trail and an offline no-AI mode.")
 CREDIT_MUSIC = "Music: “Funkorama” by Kevin MacLeod (incompetech.com), licensed CC BY 4.0"
 
 
@@ -752,7 +750,7 @@ def end_card(t):
         d.text((W / 2, 680 + 24 * (1 - q)), "Less repeating. More living.", font=font("display", 84), fill=LIME, anchor="mm")
     fs = font("regular", 23)
     y = 871
-    for ln in [f"Made by {VOICES['jenni']['name']}"] + wrap(d, CREDIT_IDEA, fs, 1500) + [CREDIT_MUSIC]:
+    for ln in [f"Made by {VOICES['jenni']['name']}"] + [CREDIT_MUSIC]:
         d.text((W / 2, y), ln, font=fs, fill=SOFT, anchor="mm")
         y += 34
     pup(im, t, W - 190, 860)
