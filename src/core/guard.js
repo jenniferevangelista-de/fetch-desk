@@ -36,7 +36,8 @@ export function guardedCall(toolbox, audit) {
       return { blocked: true, why: 'This tool is not available to the agent. Prepare options for the owner instead.' };
     }
     if (spec.web) {
-      // The web (Keenable): nothing personal leaves, https public pages only, a few calls per case.
+      // The web (Keenable, Treg as backup): nothing personal leaves, https public pages only, a few calls per case.
+      // The checks run before any provider is called, so they hold for the backup too.
       const sent = spec.web === 'search' ? args.query : args.url;
       const block = (rule, why) => { audit?.write('blocked', { what: tool, rule }); return { blocked: true, why }; };
       if (webCalls >= WEB_LIMIT) return block('web-limit', `Not sent: this case already used its ${WEB_LIMIT} web calls. Decide with what you have, or ask a person.`);
@@ -47,7 +48,10 @@ export function guardedCall(toolbox, audit) {
       audit?.write('tool_call', { tool, args, by: 'agent', partner: 'Keenable' });
       const { out, held } = screenWeb(await spec.run(args, toolbox.ctx));
       for (const h of held) audit?.write('blocked', { what: tool, rule: 'web page gives orders to an AI (intake guard)', url: h.url, why: h.why });
-      audit?.write('tool_result', { tool, summary: JSON.stringify(out).slice(0, 140), by: 'agent', withheld: held.length });
+      const served = out?.via === 'Treg'
+        ? { served_by: 'Treg', provider: out.served_by, cost_usd: out.cost_usd, treg_call_id: out.call_id, fallback: out.fallback }
+        : { served_by: 'Keenable' };
+      audit?.write('tool_result', { tool, summary: JSON.stringify(out?.results ?? out).slice(0, 140), by: 'agent', withheld: held.length, ...served });
       return out;
     }
     if (tool === 'send_reply') {

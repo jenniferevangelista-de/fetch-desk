@@ -17,7 +17,7 @@ import { KillSwitch } from './src/core/killswitch.js';
 import { run } from './src/core/runtime.js';
 import { route } from './src/core/router.js';
 import { runAgent, replayer, PETSHOP_SYSTEM, JUDGE_SYSTEM, WEB_NOTE } from './src/core/agent.js';
-import { keenableClient, replayWeb, webTools } from './src/core/web.js';
+import { keenableClient, tregClient, withBackup, replayWeb, webTools } from './src/core/web.js';
 import { CUSTOMERS } from './src/scenarios/petshop/data.js';
 import { inspect } from './src/core/intake.js';
 import { redact } from './src/scenarios/judge/checks.js';
@@ -153,17 +153,20 @@ async function shift() {
   const pace = Number(flag('pace', 0)) * 1000;
   // Cost cap, enforced below: once the live agent has spent this much, no new agent case starts.
   const budget = llmLive ? Number(flag('budget', 1)) : 0;
-  audit.write('shift_start', { scenarios: names, mode: 'unattended', tokens: 0, budget_usd: budget, web: llmLive && !flag('no-web') ? 'Keenable (' + keenableClient().mode + ')' : 'off' });
+  // Web for the agent: Keenable, with Treg as the backup when TREG_TOKEN is set (each Treg call capped, its cost counted below).
+  const webClient = llmLive && !flag('no-web') ? withBackup(keenableClient(), tregClient()) : null;
+  audit.write('shift_start', { scenarios: names, mode: 'unattended', tokens: 0, budget_usd: budget, web: webClient ? 'Keenable (' + webClient.mode + ')' : 'off' });
   const t0 = now();
   const rows = [];
   for (const n of names) {
     const S = SCEN[n];
     const recipes = await S.build();
     const tb = S.make({ latencyMs: Number(flag('slow', 0)) });
-    // Web search for the agent (Keenable, partner): live with --live-agent, off with --no-web. Recipes never use it.
+    // Web search for the agent (Keenable, Treg as backup; partners): live with --live-agent, off with --no-web. Recipes never use it.
     const privateWords = n === 'petshop' ? Object.values(CUSTOMERS).flatMap((c) => [c.name, c.first_name, c.pet]) : [];
-    const webOn = !!llmLive && !flag('no-web');
-    if (webOn) Object.assign(tb.tools, webTools(keenableClient(), { privateWords }));
+    const webOn = !!webClient;
+    const webLog = [];
+    if (webOn) Object.assign(tb.tools, webTools(webClient, { privateWords, log: webLog }));
     if (chaos && tb.tools.ship_item) {
       const real = tb.tools.ship_item.run;
       let once = true;
@@ -204,13 +207,15 @@ async function shift() {
         } else {
           try {
             if (!llmLive && rec?.web) Object.assign(tb.tools, webTools(replayWeb(rec.web), { privateWords }));
+            const w0 = webLog.length;
             const a = await runAgent({ llm, model: llmLive ? MODEL : rec.model, system: S.system + (webOn || rec?.web ? WEB_NOTE : ''), toolbox: tb, prompt: rec?.prompt || JSON.stringify(m.trigger), audit, kill });
             const tokens = llmLive ? a.tokens : rec.tokens;
             totals.tokens += tokens;
             if (llmLive) {
               const usd = costOf(a.usage, MODEL);
-              totals.cost += usd;
-              audit.write('agent_cost', { case: m.id, model: MODEL, input_tokens: a.usage.input_tokens, output_tokens: a.usage.output_tokens, usd: Math.round(usd * 10000) / 10000, shift_usd: Math.round(totals.cost * 10000) / 10000, budget_usd: budget });
+              const webUsd = webLog.slice(w0).reduce((s, c) => s + (Number(c.out?.cost_usd) || 0), 0); // Treg calls; Keenable keyless is free
+              totals.cost += usd + webUsd;
+              audit.write('agent_cost', { case: m.id, model: MODEL, input_tokens: a.usage.input_tokens, output_tokens: a.usage.output_tokens, usd: Math.round(usd * 10000) / 10000, ...(webUsd ? { web_usd: Math.round(webUsd * 1e6) / 1e6 } : {}), shift_usd: Math.round(totals.cost * 10000) / 10000, budget_usd: budget });
             }
             outcome = `agent (${llmLive ? 'live' : 'recorded run'}, ${tokens} tokens): ${tb.ctx.pendingOptions ? tb.ctx.pendingOptions.options.length + ' priced options wait for a person' : 'asked a person'}`;
           } catch (e) {

@@ -1,5 +1,6 @@
 // Web search and page reading for the agent, through Keenable (keenable.ai, an
-// Agentware partner). Read-only, and only for the agent on new kinds of cases:
+// Agentware partner), with Treg (treg.to, also a partner) as the backup when
+// Keenable fails. Read-only, and only for the agent on new kinds of cases:
 // recipes never touch the web.
 //   keyless (default): POST /v1/search/public and /v1/fetch/public, named by the
 //                      X-Keenable-Title header, rate-limited per IP, no account
@@ -23,7 +24,7 @@ const PERSONAL = [
   { rule: 'a card or account number', rx: /\b(?:\d[ -]?){12,19}\b/ },
   { rule: 'a phone number', rx: /(?:\+|\b)\d[\d ().-]{7,}\d\b/ },
   { rule: 'an order number', rx: /(?:#\s?\d{3,}|\border\s*(?:no\.?|number|id)?\s*:?\s*#?\d{3,})/i },
-  { rule: 'a secret or key', rx: /\b(?:sk-[\w-]{8,}|ghp_\w{8,}|AKIA[0-9A-Z]{12,}|keen_\w{8,}|slr_\w{8,})/ },
+  { rule: 'a secret or key', rx: /\b(?:sk-[\w-]{8,}|ghp_\w{8,}|AKIA[0-9A-Z]{12,}|keen_\w{8,}|slr_\w{8,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,})/ },
 ];
 
 /** What would leave the machine: a query or a URL. names = words that identify a person (customers, pets). */
@@ -108,6 +109,70 @@ export function keenableClient({ fetchImpl = globalThis.fetch, apiKey = globalTh
   };
 }
 
+/**
+ * Treg (treg.to, an Agentware partner) as the backup web provider: when Keenable fails (an
+ * outage, a rate limit after its one retry, no credits), the same guarded call goes to Treg's
+ * routed treg.web.search or treg.web.extract, which picks a provider and falls through to the
+ * next one on a miss. Paid per call from the account's prepaid balance, so every call carries
+ * X-Treg-Route-Max-Cost (default US$ 0.01): a call that would cost more is refused, unbilled.
+ * The cost Treg reports (X-Treg-Cost-Micro) goes to the trace and to the shift's cost cap.
+ * No TREG_TOKEN in the environment: no client, and Keenable works alone.
+ */
+export const TREG = 'https://treg.to/call';
+export const TREG_MAX_COST_USD = 0.01;
+
+export function tregClient({ fetchImpl = globalThis.fetch, token = globalThis.process?.env?.TREG_TOKEN, maxCostUsd = TREG_MAX_COST_USD, timeoutMs = 30_000 } = {}) {
+  if (!token) return null;
+  async function call(id, body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let r;
+    try {
+      r = await fetchImpl(`${TREG}/${id}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-treg-token': token, 'x-treg-route-max-cost': String(maxCostUsd) }, body: JSON.stringify(body), signal: ctrl.signal });
+    } catch (e) {
+      throw new Error(e?.name === 'AbortError' ? `Treg did not answer in ${timeoutMs / 1000} s` : `Treg unreachable: ${e?.message || e}`);
+    } finally { clearTimeout(timer); }
+    if (!r.ok) throw new Error(`Treg ${id} answered ${r.status}${r.status === 402 ? ` (over the US$ ${maxCostUsd} cap per call, or no balance: nothing was charged)` : ''}`);
+    const j = await r.json();
+    const micro = Number(r.headers?.get?.('x-treg-cost-micro') || j?._treg?.charged_micro || 0);
+    return { j, meta: { via: 'Treg', served_by: r.headers?.get?.('x-treg-served-by') || j?._treg?.served_by || null, cost_usd: micro / 1e6, call_id: r.headers?.get?.('x-treg-call-id') || null } };
+  }
+  return {
+    mode: 'treg',
+    async search(query, max = 3) {
+      const n = Math.min(Math.max(1, max | 0), 5);
+      const { j, meta } = await call('treg.web.search', { q: query, limit: n });
+      const rows = (j.output?.results || []).filter((x) => x && (x.url || x.link)).slice(0, n);
+      return { query, results: rows.map((x) => ({ title: x.title || x.name || '', url: x.url || x.link, snippet: String(x.snippet || x.description || x.content || '').slice(0, SNIPPET) })), ...meta };
+    },
+    async read(url) {
+      const { j, meta } = await call('treg.web.extract', { url });
+      const pages = (j.output?.pages || []).slice(0, 1);
+      return {
+        results: pages.map((p) => {
+          const text = String(p.markdown || p.text || p.content || '');
+          return { url: p.final_url || p.url || url, title: p.title || '', content: text.slice(0, PAGE), truncated: text.length > PAGE };
+        }),
+        ...meta,
+      };
+    },
+  };
+}
+
+/** Keenable first; if it throws, the same call goes to the backup (Treg). Each answer says who served it. */
+export function withBackup(primary, backup) {
+  if (!backup) return primary;
+  const both = (fn) => async (...a) => {
+    try {
+      return { ...(await primary[fn](...a)), via: 'Keenable' };
+    } catch (e) {
+      const out = await backup[fn](...a);
+      return { ...out, fallback: `Keenable failed (${String(e?.message || e).slice(0, 120)}); served by Treg` };
+    }
+  };
+  return { mode: `${primary.mode}, Treg as backup`, search: both('search'), read: both('read') };
+}
+
 /** Replays recorded web answers, in order (offline runs and tests). */
 export function replayWeb(calls = []) {
   let i = 0;
@@ -126,14 +191,14 @@ export function replayWeb(calls = []) {
 export function webTools(client, { privateWords = [], log } = {}) {
   return {
     web_search: {
-      kind: 'read', agent: true, web: 'search', label: 'Search the public web (Keenable, read-only)',
+      kind: 'read', agent: true, web: 'search', label: 'Search the public web (Keenable, Treg as backup; read-only)',
       describe: `For public facts only, such as product care or a published rule. Never put a name, email, phone, order number or anything personal in the query. Up to ${WEB_LIMIT} web calls per case. Cite the URL you relied on.`,
       args: { query: 'string' },
       privateWords,
       async run({ query }) { const out = await client.search(query); log?.push({ kind: 'search', args: { query }, out }); return out; },
     },
     read_page: {
-      kind: 'read', agent: true, web: 'read', label: 'Read one public web page as text (Keenable, read-only)',
+      kind: 'read', agent: true, web: 'read', label: 'Read one public web page as text (Keenable, Treg as backup; read-only)',
       describe: 'One https URL, usually from web_search. The page is checked before you see it; a page that gives orders to an AI is withheld.',
       args: { url: 'string' },
       privateWords,

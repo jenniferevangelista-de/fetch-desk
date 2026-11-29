@@ -23,7 +23,7 @@ Most agents call a model for every case. Each repeat costs tokens and seconds, a
 1. **It compiles instead of re-reasoning.** A demonstration is recorded as typed tool calls (tool, values, result), not screen pixels. The compiler turns it into a recipe where every argument is traced to its source: the incoming message, an earlier step's result, a formula, a reply template, or a fixed value. A repeat then runs as plain code: 0 tokens, 0.06 ms median, the same answer every time.
 2. **It asks instead of guessing.** When code cannot prove where a value comes from (39.30 is both last month's total and today's quote), the compiler turns it into one question for a person, answered once and kept in the recipe.
 3. **It proves itself before going live.** A recipe replays past cases with every outside action simulated, and turns on only after that backtest. Each case that ends differently comes with its reason: 25 of 30 match, and the other 5 are explained.
-4. **The model only sees what is new, behind guards in code.** The router, which is code, sends an unknown case to Claude Opus 5.5 with read tools, a reply tool and a prepare-options tool, plus, in live runs, a guarded web search through Keenable (read-only, nothing personal leaves, every page checked by the intake guard). It has no tool that moves money, its replies are checked for money promises and always say they were written by AI, code prices every option, and a shift stops starting agent cases once it has spent US$ 1.
+4. **The model only sees what is new, behind guards in code.** The router, which is code, sends an unknown case to Claude Opus 5.5 with read tools, a reply tool and a prepare-options tool, plus, in live runs, a guarded web search through Keenable, with Treg as the backup when Keenable fails (read-only, nothing personal leaves, every page checked by the intake guard). It has no tool that moves money, its replies are checked for money promises and always say they were written by AI, code prices every option, and a shift stops starting agent cases once it has spent US$ 1.
 5. **Safety lives in code, not in the prompt.** The intake guard runs before routing. Approval rules apply per step, and an irreversible step can never be set to "never ask". The kill switch cancels the call in flight. Every step goes into a hash-chained audit trail you can verify and replay.
 6. **Nothing to install.** Zero dependencies and Node 20. It works offline, and the same engine runs in the browser demo, the CLI shift and the MCP server.
 
@@ -73,7 +73,7 @@ When you come back, the summary and the trace show what was done, what waits for
 | Stop all | **1.3 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
 | Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear. Misses, file by file: the 5 broken-data files are not noticed | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), [WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
-| Tests | **46** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests | **48** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Cost to run | **US$ 0**: no model for repeats, no server, works offline | |
 
 ## The problem
@@ -156,8 +156,8 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
-| Tests + CI | 46 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
-| Web search | Only for the agent, only on new cases, read-only, through Keenable (partner tool). Nothing personal leaves; every page goes through the intake guard first. | [src/core/web.js](src/core/web.js), [src/core/guard.js](src/core/guard.js) | [tests/web.test.mjs](tests/web.test.mjs), [bench/keenable_results.json](bench/keenable_results.json) |
+| Tests + CI | 48 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Web search | Only for the agent, only on new cases, read-only, through Keenable (partner tool), with Treg (partner tool) as the backup when Keenable fails. Nothing personal leaves; every page goes through the intake guard first. | [src/core/web.js](src/core/web.js), [src/core/guard.js](src/core/guard.js) | [tests/web.test.mjs](tests/web.test.mjs), [bench/keenable_results.json](bench/keenable_results.json), [bench/treg_results.json](bench/treg_results.json) |
 | Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 622 nodes, 1,478 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
 
 ### Partner tools
@@ -165,6 +165,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Partner | What it does in Fetch | Proof |
 |---|---|---|
 | [Keenable](https://keenable.ai) | Web search and page reading for the agent, keyless, on new kinds of cases only. | [bench/keenable_results.json](bench/keenable_results.json), live trace [175018Z](traces/shift-live-agent-20261129T175018Z.jsonl) |
+| [Treg](https://treg.to) | The backup web provider: when Keenable fails, the same guarded call goes to Treg's routed search and page reader, capped at US$ 0.01 a call, its cost in the trace and in the shift's cap. | [bench/treg_results.json](bench/treg_results.json), [tests/web.test.mjs](tests/web.test.mjs) |
 | [Solari](https://getsolari.com) | Runs the unattended shift in a cloud sandbox, kill switch drill included, and brings the trace back to verify. | [bench/solari_results.json](bench/solari_results.json), [traces/solari-shift-20261129T180129Z.jsonl](traces/solari-shift-20261129T180129Z.jsonl) |
 | [Graphify](https://github.com/Graphify-Labs/graphify) | The whole codebase as a knowledge graph, built in CI. | [docs/graph/](docs/graph/), [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html) |
 
@@ -176,6 +177,15 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 - every snippet and page goes through the intake guard, so a page that gives orders to an AI is withheld and logged, and its text never reaches the model.
 
 In the live shift on record, the agent met the angry "THE BED SMELLS WEIRD" message, searched `new foam pet bed smell off-gassing normal manufacturer advice`, and cited the Sleep Foundation page in its calm reply and in one option for the owner. `node scripts/keenable_smoke.mjs` makes real calls through the same guards: [bench/keenable_results.json](bench/keenable_results.json).
+
+### Partner tool: Treg
+
+[Treg](https://treg.to) keeps the agent's web working when Keenable does not. Fetch runs unattended, so one provider's outage at 3 a.m. should not leave a new case without the fact it needs. With `TREG_TOKEN` set, a Keenable failure (unreachable, a 5xx, a 429 after its one retry, no credits) sends the same call to Treg's routed `treg.web.search` or `treg.web.extract`, which picks a provider and falls through to the next one on a miss. Without the token, Keenable works alone.
+- The same guards hold: the personal-data, https-only and 3-calls-a-case checks run before either provider is called, and Treg's pages go through the intake guard like Keenable's.
+- Every Treg call carries `X-Treg-Route-Max-Cost: 0.01`, so a call that would cost more is refused, unbilled.
+- The trace says who served each web call (`served_by`), the provider Treg picked, what it cost and why Keenable was skipped; that cost counts toward the shift's US$ 1 cap.
+
+On record ([bench/treg_results.json](bench/treg_results.json)), with Keenable made unreachable on purpose: Treg served the search in 1.3 s for US$ 0.00015 and read the top page in 2.3 s for US$ 0.00025, and the guards blocked a query with the customer's name and an http page before anything left. `TREG_TOKEN=... node scripts/treg_smoke.mjs` repeats it.
 
 ### Partner tool: Solari
 
@@ -211,7 +221,7 @@ node cli.mjs run --monitor          # unattended shift, live monitor at http://1
 node cli.mjs stop                   # from another terminal: kill switch (node cli.mjs resume to clear)
 node cli.mjs run --chaos            # failure drill: a tool and the model API fail on purpose
 python -m http.server 8000          # the web demo at http://localhost:8000 (any static server works)
-npm test                            # 46 tests
+npm test                            # 48 tests
 ```
 
 - **What runs live.** The recipes, the router, the intake guard, the approvals, the kill switch and the audit trail always run live, on every run. Only the two new cases that go to the AI agent are replays of recorded real runs by default, so `node cli.mjs run` needs no key and costs nothing.
@@ -224,6 +234,7 @@ npm test                            # 46 tests
   - `node bench/kill_bench.mjs`
   - `node scripts/mcp_smoke.mjs`
   - `node scripts/keenable_smoke.mjs` (real Keenable calls through the agent's guards)
+  - `node scripts/treg_smoke.mjs` (Keenable down on purpose, Treg serves the web calls; needs `TREG_TOKEN`)
   - `node scripts/solari_shift.mjs` (the shift in a Solari cloud sandbox; needs `SOLARI_API_KEY`)
 - **MCP.** Every recipe is an MCP tool: `claude mcp add fetch -- node mcp/server.mjs`.
 - **Fetchy's voice.** After changing a line in `web/guide.js`, run `node scripts/list_guide.mjs > web/voice/lines.json` and `python scripts/make_voices.py` (needs `pip install edge-tts`). Lines without a recording are shown, not spoken.

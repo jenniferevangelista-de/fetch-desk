@@ -46,7 +46,7 @@ Recorder → compiler → backtest → router with intake guard → runtime (rec
 ## Permissions
 - Recipes: only the tools of the lesson a person taught, each step under its approval rule. Irreversible steps can never be set to "never ask" (enforced in `src/core/runtime.js`).
 - Agent: only read tools, `send_reply` (money promises blocked) and `prepare_options` (priced by code). No tool that moves money.
-- Web (live agent only): `web_search` and `read_page` through Keenable, read-only. Code blocks any query or URL with personal data (names, emails, phones, order or card numbers, keys), allows https public pages only and 3 web calls a case, and runs every page through the intake guard; a page that gives orders to an AI is withheld (`src/core/web.js`, `src/core/guard.js`).
+- Web (live agent only): `web_search` and `read_page` through Keenable, read-only, with Treg as the backup when Keenable fails (only with `TREG_TOKEN`; each Treg call capped at US$ 0.01 and counted in the shift's cost cap). Code blocks any query or URL with personal data (names, emails, phones, order or card numbers, keys), allows https public pages only and 3 web calls a case, and runs every page through the intake guard; a page that gives orders to an AI is withheld (`src/core/web.js`, `src/core/guard.js`).
 - Unattended shift: approves nothing; anything that needs a person is queued. A failing tool, a model outage or any error on one case queues that case for a person and the shift goes on (`node cli.mjs run --chaos` shows it).
 
 ## Run loop

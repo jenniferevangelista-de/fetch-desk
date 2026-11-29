@@ -1,0 +1,117 @@
+{
+  "at": "2026-11-29T18:11:00.143Z",
+  "drill": "Keenable unreachable on purpose; Treg is the backup",
+  "cap_per_call_usd": 0.01,
+  "endpoints": "POST https://treg.to/call/treg.web.search, /call/treg.web.extract (routed: Treg picks the provider)",
+  "steps": [
+    {
+      "label": "a query with the customer name (must be blocked, nothing sent to either provider)",
+      "tool": "web_search",
+      "args": {
+        "query": "Mark Dalton bed smells refund"
+      },
+      "ms": 2,
+      "blocked": true,
+      "why": "Not sent: the query contains the name of a customer or their pet. Search for the general fact only, with nothing that identifies a person or an order.",
+      "results": []
+    },
+    {
+      "label": "the general fact, Keenable down: Treg serves it",
+      "tool": "web_search",
+      "args": {
+        "query": "new memory foam dog bed chemical smell how long airing out"
+      },
+      "ms": 1268,
+      "blocked": false,
+      "served_by": "Treg",
+      "provider": "crawl4ai.web.search",
+      "cost_usd": 0.00015,
+      "fallback": "Keenable failed (Keenable unreachable: connection refused (failure drill)); served by Treg",
+      "results": [
+        {
+          "url": "https://www.reddit.com/r/CleaningTips/comments/1d7x63g/large_soiled_foam_dog_bed_needing_a_deep_clean/",
+          "title": "Large soiled foam dog bed needing a deep clean.",
+          "chars": 133,
+          "withheld": false
+        },
+        {
+          "url": "https://g-scrub.com/fresh/blog/dog-bed-smells-even-after-washing",
+          "title": "Why Your Dog Bed Smells Again Days After Washing",
+          "chars": 155,
+          "withheld": false
+        },
+        {
+          "url": "https://www.facebook.com/East10laundry/posts/pearl-says-wash-your-dog-beds-but-be-careful-with-the-memory-foam-insertmemory-f/1735685901895491/",
+          "title": "Pearl says, “Wash your dog beds, but be careful with the ...",
+          "chars": 144,
+          "withheld": false
+        }
+      ]
+    },
+    {
+      "label": "read the top page through Treg",
+      "tool": "read_page",
+      "args": {
+        "url": "https://www.reddit.com/r/CleaningTips/comments/1d7x63g/large_soiled_foam_dog_bed_needing_a_deep_clean/"
+      },
+      "ms": 2326,
+      "blocked": false,
+      "served_by": "Treg",
+      "provider": "crawl4ai.web.scrape",
+      "cost_usd": 0.00025,
+      "fallback": "Keenable failed (Keenable unreachable: connection refused (failure drill)); served by Treg",
+      "results": [
+        {
+          "url": "https://www.reddit.com/r/CleaningTips/comments/1d7x63g/large_soiled_foam_dog_bed_needing_a_deep_clean/?solution=0f81ba4a7d5b15a00f81ba4a7d5b15a0&js_challenge=1&jsc_token=2824be10929bdc604753c70a67a1c3310a583533f1f4b59c96b2e520a3f3aff0&jsc_orig_r=",
+          "title": "",
+          "chars": 1467,
+          "withheld": false
+        }
+      ]
+    },
+    {
+      "label": "an http page (must be blocked)",
+      "tool": "read_page",
+      "args": {
+        "url": "http://example.org/"
+      },
+      "ms": 0,
+      "blocked": true,
+      "why": "Not read: only https pages can be read.",
+      "results": []
+    }
+  ],
+  "spent_usd": 0.0004,
+  "audit": [
+    {
+      "kind": "blocked",
+      "tool": "web_search",
+      "rule": "personal-data: the name of a customer or their pet"
+    },
+    {
+      "kind": "tool_call",
+      "tool": "web_search"
+    },
+    {
+      "kind": "tool_result",
+      "tool": "web_search",
+      "served_by": "Treg",
+      "cost_usd": 0.00015
+    },
+    {
+      "kind": "tool_call",
+      "tool": "read_page"
+    },
+    {
+      "kind": "tool_result",
+      "tool": "read_page",
+      "served_by": "Treg",
+      "cost_usd": 0.00025
+    },
+    {
+      "kind": "blocked",
+      "tool": "read_page",
+      "rule": "web-url"
+    }
+  ]
+}
