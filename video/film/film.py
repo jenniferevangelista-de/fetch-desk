@@ -381,14 +381,14 @@ def sc_ask(img, d, t):
 
 def sc_run(img, d, t):
     a = S("run")["start"]
-    terminal(d, t, 120, 40, "$ node cli.mjs run --monitor", 2400)
     taped(img, t, rec_at("run", t - a - 0.5), 880, 520, 1280, rot=-1.0, k=seg(t, a, a + 0.6))
     d = ImageDraw.Draw(img)
-    if t > a + 1.0: stamp(img, "NOBODY AT THE KEYBOARD", 1500, 70, 4, RED, 46)
+    terminal(d, t, 120, 40, "$ node cli.mjs run --monitor", 2400)          # the command label sits on top of the tape
+    if t > a + 1.0: stamp(img, "NOBODY AT THE KEYBOARD", 1560, 60, 4, RED, 46)
     summ = rec_meta().get("run", {}).get("summary", "")
     end_rec = a + 0.5 + rec_meta().get("run", {}).get("dur", 18) - 0.6
     if summ and t > end_rec:
-        s = summ.split(". Trace")[0].replace("finished: ", "").replace(" (0 tokens)", ", 0 tokens")
+        s = summ.split(". Trace")[0].replace("finished: ", "")
         f = font("hand", 34); w = d.textlength(s, font=f)
         d.rounded_rectangle((880 - w / 2 - 20, 905, 880 + w / 2 + 20, 960), 14, fill=CREAM, outline=INK, width=3)
         text(d, s, 880, 932, 34, NIGHT)
@@ -549,7 +549,7 @@ def sc_end(img, d, t):
     ball(d, t, W / 2, 230, 105, seed=3300)
     z = eout(seg(t, a, a + 0.5))
     text(d, "Fetch", W / 2, 440, int(60 + 80 * z), NIGHT, "mm", "impact")
-    if t > a + 0.8: text(d, "your repeat tasks, handled. teach it once, then walk away", W / 2, 550, 46, INK)
+    if t > a + 0.8: text(d, "Your repeat tasks, handled. Teach it once, then walk away.", W / 2, 550, 46, INK)
     if t > kw("end", "Try it live", -0.2): text(d, "Try it live: " + URL, W / 2, 650, 50, RED)
     if t > kw("end", "no install"): text(d, REPO, W / 2, 730, 38, INK)
     if t > vend - 0.4:

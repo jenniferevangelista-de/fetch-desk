@@ -201,9 +201,9 @@ def taped(img, t, frame, cx, cy, width, rot=-1.5, k=1.0):
     img.paste(Image.new("RGB", cardim.size, (90, 80, 70)), (int(cx - cardim.width / 2 + 12), int(y + 14)), shadow)
     img.paste(cardim, (int(cx - cardim.width / 2), int(y)), cardim)
     a = random.Random(9)
-    for dx, tr in ((-0.42, -18), (0.4, 14)):
+    for dx, tr in ((-0.46, -22), (0.45, 18)):
         tape = Image.new("RGBA", (170, 50), (255, 236, 150, 170)).rotate(tr + a.uniform(-3, 3), expand=True)
-        img.paste(tape, (int(cx + dx * cardim.width - tape.width / 2), int(y + 6 - tape.height / 2)), tape)
+        img.paste(tape, (int(cx + dx * cardim.width - tape.width / 2), int(y - 4 - tape.height / 2)), tape)
 
 
 # ------------------------------------------------------------------ Fetchy the pup, hand-drawn

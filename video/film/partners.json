@@ -1,12 +1,16 @@
 {
-  "_how": "One card per entry in the 'Under the hood' scene, in this order. 'say' is the sentence the narrator speaks; the card pops when he says 'name'. Colours are RGB from the Night Guard film palette, one per card: orange, green, blue, purple used; navy [38, 50, 108] and red [214, 52, 52] are free. Up to 8 entries fit (1 row up to 3, then 2 rows).",
+  "_how": "One card per entry in the 'Under the hood' scene, in this order. 'say' is the sentence the narrator speaks; the card pops when he says 'name'. Colours are RGB from the Night Guard film palette, one per card: orange, green, navy, blue, purple used; red [214, 52, 52] is free. Layout: one row up to 3 cards, 2x2 for 4, 3+2 or 3+3 for 5-6, 4+4 up to 8.",
   "partners": [
     {
       "name": "Claude Opus 5.5",
       "title": "CLAUDE OPUS 5.5",
       "line1": "only the new cases",
       "line2": "by Anthropic, behind guards",
-      "color": [200, 120, 30],
+      "color": [
+        200,
+        120,
+        30
+      ],
       "say": "Claude Opus 5.5, by Anthropic, only ever sees the new cases."
     },
     {
@@ -14,15 +18,35 @@
       "title": "KEENABLE",
       "line1": "web search for the agent",
       "line2": "read-only, keyless, guarded",
-      "color": [52, 160, 100],
+      "color": [
+        52,
+        160,
+        100
+      ],
       "say": "Keenable gives the agent web search: read-only, keyless, and every page it reads goes through the intake guard."
+    },
+    {
+      "name": "Treg",
+      "title": "TREG",
+      "line1": "the backup web when Keenable fails",
+      "line2": "capped at US$ 0.01 a call",
+      "color": [
+        38,
+        50,
+        108
+      ],
+      "say": "If Keenable fails, Treg is the backup web, capped at one cent a call."
     },
     {
       "name": "Solari",
       "title": "SOLARI",
-      "line1": "the unattended shift in a cloud sandbox",
+      "line1": "unattended shift in a cloud sandbox",
       "line2": "stop reaches the cloud",
-      "color": [40, 110, 160],
+      "color": [
+        40,
+        110,
+        160
+      ],
       "say": "Solari runs the unattended shift in a cloud sandbox, and a stop still reaches it there."
     },
     {
@@ -30,7 +54,11 @@
       "title": "GRAPHIFY",
       "line1": "code knowledge graph, built in CI",
       "line2": "622 nodes, 1,478 edges",
-      "color": [120, 70, 160],
+      "color": [
+        120,
+        70,
+        160
+      ],
       "say": "Graphify mapped our whole codebase into a knowledge graph."
     }
   ]
