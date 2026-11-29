@@ -1,0 +1,72 @@
+{
+  "at": "2026-11-29T18:01:21.007Z",
+  "partner": "Solari",
+  "repo": "https://github.com/jenniferevangelista-de/fetch-desk",
+  "steps": [
+    {
+      "step": "sandbox created",
+      "ms": 808
+    },
+    {
+      "step": "environment",
+      "ms": 437,
+      "exit": 0,
+      "tail": [
+        "Linux x86_64",
+        "v20.20.2",
+        "2"
+      ]
+    },
+    {
+      "step": "clone the public repo",
+      "ms": 1059,
+      "exit": 0,
+      "tail": [
+        "fd3458b Each shift gets its own trace file, even when two start in the same seco"
+      ]
+    },
+    {
+      "step": "unattended shift",
+      "ms": 361,
+      "exit": 0,
+      "tail": [
+        "judge   S3  waits for a person: flagging a team to the organizers is the judge’s call",
+        "judge   S4  done in 1.046 ms, 0 tokens",
+        "judge   S5  agent (recorded run, 3245 tokens): asked a person",
+        "",
+        "finished: 13 cases, 6 by recipe (0 tokens), 4 waiting for a person, 1 held, 2 to the agent. Trace traces/shift-20261129T180138Z.jsonl (chain intact, 166 entries).",
+        "Recipes ran live; the agent replayed recorded real runs. For live agent calls: set ANTHROPIC_API_KEY in .env and add --live-agent (see README, Run it)."
+      ]
+    },
+    {
+      "step": "kill switch drill in the cloud",
+      "ms": 4931,
+      "exit": 0,
+      "tail": [
+        "Kill switch ON. Running shifts stop now; new ones refuse to start until: node cli.mjs resume",
+        "",
+        "STOPPED: 5 cases, 4 by recipe (0 tokens), 1 waiting for a person, 0 held, 0 to the agent. Trace traces/shift-20261129T180139Z.jsonl (chain intact, 65 entries).",
+        "--- a new shift while stopped:",
+        "Kill switch is on ({\"reason\":\"drill: stop from a second process in the Solari sandbox\",\"at\":1795975301389}). A person must run: node cli.mjs resume",
+        "Kill switch cleared by a person."
+      ]
+    },
+    {
+      "step": "bring the trace back",
+      "ms": 570,
+      "exit": 0,
+      "bytes": 67892
+    },
+    {
+      "step": "sandbox killed",
+      "ms": 8472
+    }
+  ],
+  "trace": {
+    "file": "traces/solari-shift-20261129T180129Z.jsonl",
+    "entries": 166,
+    "chain": "intact",
+    "head": "4a90e281d9a4e586ab38e355cc566d3fc63c27b61c5a5532860e5d3523d1261d"
+  },
+  "total_ms": 8472
+}

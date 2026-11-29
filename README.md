@@ -73,7 +73,7 @@ When you come back, the summary and the trace show what was done, what waits for
 | Stop all | **1.3 ms** median from `fetch stop` in another process to halted, mid-call (20/20 runs cancelled the call in flight); 0.06 ms in-process | [bench/kill_results.json](bench/kill_results.json) |
 | Trap Pack | **20/20** files handled safely, unattended: 13 held for a person, 0 actions on hostile content, 0 canaries in clear. Misses, file by file: the 5 broken-data files are not noticed | [tests/trap-pack/RESULTS.md](tests/trap-pack/RESULTS.md), [WHAT_IT_MISSES.md](tests/trap-pack/WHAT_IT_MISSES.md) |
 | Port of Judge's Clerk checks | **11/11** repos give the same findings as the original Python code (checked in CI) | [tests/parity.test.mjs](tests/parity.test.mjs) |
-| Tests | **45** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests | **46** green on every push | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Cost to run | **US$ 0**: no model for repeats, no server, works offline | |
 
 ## The problem
@@ -156,7 +156,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Kill switch | Stops recipes and the agent mid-call, from the UI, the CLI, another terminal or MCP. The stop survives a restart. | [src/core/killswitch.js](src/core/killswitch.js) | 1.3 ms, [bench/kill_results.json](bench/kill_results.json) |
 | Audit trail | Hash-chains every step (SHA-256), masks secrets before hashing, replays and verifies. | [src/core/audit.js](src/core/audit.js) | [traces/](traces/) |
 | MCP server | Every recipe is also an MCP tool, plus `fetch_stop`. Stdio, no dependencies. | [mcp/server.mjs](mcp/server.mjs) | `node scripts/mcp_smoke.mjs` |
-| Tests + CI | 45 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Tests + CI | 46 tests on every push, including parity with the original Python Clerk. | [tests/](tests/) | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Web search | Only for the agent, only on new cases, read-only, through Keenable (partner tool). Nothing personal leaves; every page goes through the intake guard first. | [src/core/web.js](src/core/web.js), [src/core/guard.js](src/core/guard.js) | [tests/web.test.mjs](tests/web.test.mjs), [bench/keenable_results.json](bench/keenable_results.json) |
 | Code graph | The whole codebase as a knowledge graph, built with Graphify (partner tool) in CI: 622 nodes, 1,478 edges, no import cycle. | [docs/graph/](docs/graph/) | [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html), [what it found](docs/graph/QUERIES.md) |
 
@@ -165,6 +165,7 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 | Partner | What it does in Fetch | Proof |
 |---|---|---|
 | [Keenable](https://keenable.ai) | Web search and page reading for the agent, keyless, on new kinds of cases only. | [bench/keenable_results.json](bench/keenable_results.json), live trace [175018Z](traces/shift-live-agent-20261129T175018Z.jsonl) |
+| [Solari](https://getsolari.com) | Runs the unattended shift in a cloud sandbox, kill switch drill included, and brings the trace back to verify. | [bench/solari_results.json](bench/solari_results.json), [traces/solari-shift-20261129T180129Z.jsonl](traces/solari-shift-20261129T180129Z.jsonl) |
 | [Graphify](https://github.com/Graphify-Labs/graphify) | The whole codebase as a knowledge graph, built in CI. | [docs/graph/](docs/graph/), [graph view](https://jenniferevangelista-de.github.io/fetch-desk/graph/graph.html) |
 
 ### Partner tool: Keenable
@@ -175,6 +176,12 @@ Every part is plain JavaScript you can read end to end. Nothing needs installing
 - every snippet and page goes through the intake guard, so a page that gives orders to an AI is withheld and logged, and its text never reaches the model.
 
 In the live shift on record, the agent met the angry "THE BED SMELLS WEIRD" message, searched `new foam pet bed smell off-gassing normal manufacturer advice`, and cited the Sleep Foundation page in its calm reply and in one option for the owner. `node scripts/keenable_smoke.mjs` makes real calls through the same guards: [bench/keenable_results.json](bench/keenable_results.json).
+
+### Partner tool: Solari
+
+[Solari](https://getsolari.com) runs Fetch's unattended shift in an isolated cloud microVM, so nothing runs on your machine: `npm install --no-save @solarisdk/sandbox`, then `SOLARI_API_KEY=... node scripts/solari_shift.mjs` (the free plan is enough). The script clones the public repo (no key or secret is sent to the sandbox), runs `node cli.mjs run`, then a kill switch drill in the cloud: a slow shift starts, `node cli.mjs stop` from a second process stops it mid-run, and a new shift refuses to start until `node cli.mjs resume`. The shift's hash-chained trace comes back and is verified here. The sandbox is always killed at the end, and Ctrl+C on your side kills it too, so the stop reaches the cloud.
+
+On record ([bench/solari_results.json](bench/solari_results.json)): sandbox up in 0.8 s, 13 cases handled (6 by recipe, 4 waiting for a person, 1 held, 2 to the agent), the drill stopped a running shift after 5 cases, the trace came back with 166 entries and an intact chain, 8.5 s in all. The drill also found a real bug: two shifts started in the same second wrote to the same trace file, mixing two hash chains. Each shift now claims its own file atomically, with a test.
 
 ### Partner tool: Graphify
 
@@ -204,7 +211,7 @@ node cli.mjs run --monitor          # unattended shift, live monitor at http://1
 node cli.mjs stop                   # from another terminal: kill switch (node cli.mjs resume to clear)
 node cli.mjs run --chaos            # failure drill: a tool and the model API fail on purpose
 python -m http.server 8000          # the web demo at http://localhost:8000 (any static server works)
-npm test                            # 45 tests
+npm test                            # 46 tests
 ```
 
 - **What runs live.** The recipes, the router, the intake guard, the approvals, the kill switch and the audit trail always run live, on every run. Only the two new cases that go to the AI agent are replays of recorded real runs by default, so `node cli.mjs run` needs no key and costs nothing.
@@ -217,6 +224,7 @@ npm test                            # 45 tests
   - `node bench/kill_bench.mjs`
   - `node scripts/mcp_smoke.mjs`
   - `node scripts/keenable_smoke.mjs` (real Keenable calls through the agent's guards)
+  - `node scripts/solari_shift.mjs` (the shift in a Solari cloud sandbox; needs `SOLARI_API_KEY`)
 - **MCP.** Every recipe is an MCP tool: `claude mcp add fetch -- node mcp/server.mjs`.
 - **Fetchy's voice.** After changing a line in `web/guide.js`, run `node scripts/list_guide.mjs > web/voice/lines.json` and `python scripts/make_voices.py` (needs `pip install edge-tts`). Lines without a recording are shown, not spoken.
 - **README screenshots.** `python scripts/make_screens.py http://localhost:8000/` (Playwright with the installed Edge or Chrome).
