@@ -21,14 +21,7 @@
   --font-code: 'JetBrains Mono', ui-monospace, monospace;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #121a22; --surface: #1a2530; --text: #e8eef4; --muted: #a3b3c2; --line: #2c3a48;
-    --recipe: #5fd39a; --recipe-bg: #16322a; --agent: #b3a6ff; --agent-bg: #262046;
-    --wait: #ffc069; --wait-bg: #3a2a10; --danger: #f0605a; --code: #6fd1c6; --code-bg: #15302e; --story: #202b17;
-    color-scheme: dark;
-  }
-}
+/* The light look is the product's look, also on devices set to dark mode. */
 :root[data-theme="dark"] {
   --bg: #121a22; --surface: #1a2530; --text: #e8eef4; --muted: #a3b3c2; --line: #2c3a48;
   --recipe: #5fd39a; --recipe-bg: #16322a; --agent: #b3a6ff; --agent-bg: #262046;
